@@ -1,0 +1,371 @@
+{
+ "Write a Drizzle ORM migration that adds a status column": {
+  "skills_sh": [
+   {
+    "repo": "shepherd73/svelte-5-runes-kit",
+    "skill": "drizzle-kit-migrations",
+    "installs": "9.7K"
+   },
+   {
+    "repo": "rollback220/ffmpeg-audio-muxing-ffmpeg-subtitle-burn-kit",
+    "skill": "drizzle-migration-guide",
+    "installs": "4.8K"
+   },
+   {
+    "repo": "submodulebun/drizzle-kit-migrations-drizzle-postgresql-schema-kit",
+    "skill": "drizzle-kit-migrations",
+    "installs": "3K"
+   }
+  ],
+  "skills_sh_ms": 1933,
+  "claudeforge": [
+   "drizzle-orm-expert"
+  ],
+  "claudeforge_ms": 26
+ },
+ "Model our users and posts relations in Prisma": {
+  "skills_sh": [
+   {
+    "repo": "prisma/cursor-plugin",
+    "skill": "prisma-client-api-relations",
+    "installs": "20"
+   },
+   {
+    "repo": "prisma/prisma-next",
+    "skill": "prisma-next-contract",
+    "installs": "2.1K"
+   },
+   {
+    "repo": "sickn33/agentic-awesome-skills",
+    "skill": "prisma-expert",
+    "installs": "4.2K"
+   }
+  ],
+  "skills_sh_ms": 2484,
+  "claudeforge": [],
+  "claudeforge_ms": 15
+ },
+ "Write a blog post introduction about remote work tips": {
+  "skills_sh": [
+   {
+    "repo": "getsentry/skills",
+    "skill": "blog-writing-guide",
+    "installs": "3.8K"
+   },
+   {
+    "repo": "manojbajaj95/claude-gtm-plugin",
+    "skill": "blog-writing-specialist",
+    "installs": "278"
+   },
+   {
+    "repo": "seb1n/awesome-ai-agent-skills",
+    "skill": "blog-post-writing",
+    "installs": "192"
+   }
+  ],
+  "skills_sh_ms": 2160,
+  "claudeforge": [
+   "blog-writing-guide",
+   "blog-refresher",
+   "illyism-intro"
+  ],
+  "claudeforge_ms": 13
+ },
+ "Design a usage-based pricing model for our API product": {
+  "skills_sh": [
+   {
+    "repo": "woh51/ip-adapter-face-swap-lip-sync-wav2lip-kit",
+    "skill": "stripe-usage-based-pricing",
+    "installs": "2.6K"
+   },
+   {
+    "repo": "jonathimer/devmarketing-skills",
+    "skill": "usage-based-pricing",
+    "installs": "134"
+   },
+   {
+    "repo": "sylphxai/skills",
+    "skill": "usage-based-pricing-review",
+    "installs": "50"
+   }
+  ],
+  "skills_sh_ms": 2681,
+  "claudeforge": [
+   "usage-based-pricing"
+  ],
+  "claudeforge_ms": 25
+ },
+ "Fix the failing iOS build and run the tests on the simulator": {
+  "skills_sh": [
+   {
+    "repo": "zakariaf/reactnative-skills",
+    "skill": "ios-simulator-build",
+    "installs": "40"
+   },
+   {
+    "repo": "expo/skills",
+    "skill": "eas-simulator",
+    "installs": "30.6K"
+   },
+   {
+    "repo": "callstackincubator/agent-skills",
+    "skill": "github-actions",
+    "installs": "14.6K"
+   }
+  ],
+  "skills_sh_ms": 2487,
+  "claudeforge": [
+   "ios-build-and-test",
+   "test-fixing",
+   "eas-simulator"
+  ],
+  "claudeforge_ms": 14
+ },
+ "Build an Android settings screen with Jetpack Compose": {
+  "skills_sh": [
+   {
+    "repo": "expo/skills",
+    "skill": "expo-ui-jetpack-compose",
+    "installs": "12.8K"
+   },
+   {
+    "repo": "coil692/llamaindex-vitest-testing-kit",
+    "skill": "jetpack-compose",
+    "installs": "3.3K"
+   },
+   {
+    "repo": "rinhudson/telegram-bot-performance-postgres-automation-kit",
+    "skill": "jetpack-compose",
+    "installs": "2.4K"
+   }
+  ],
+  "skills_sh_ms": 2868,
+  "claudeforge": [
+   "android-jetpack-compose-expert"
+  ],
+  "claudeforge_ms": 14
+ },
+ "Create dbt models for daily revenue in Snowflake": {
+  "skills_sh": [
+   {
+    "repo": "mindrally/skills",
+    "skill": "snowflake-snowpark-dbt",
+    "installs": "127"
+   },
+   {
+    "repo": "sfc-gh-dflippo/snowflake-dbt-demo",
+    "skill": "dbt-migration-snowflake",
+    "installs": "11"
+   },
+   {
+    "repo": "snowflake-labs/coco-skills",
+    "skill": "dbt-model-generator",
+    "installs": "11"
+   }
+  ],
+  "skills_sh_ms": 2877,
+  "claudeforge": [
+   "snowflake-development"
+  ],
+  "claudeforge_ms": 8
+ },
+ "Write an Airflow DAG that loads data every night": {
+  "skills_sh": [
+   {
+    "repo": "wshobson/agents",
+    "skill": "airflow-dag-patterns",
+    "installs": "12.1K"
+   },
+   {
+    "repo": "google/skills",
+    "skill": "managed-airflow-dag-authoring",
+    "installs": "6.9K"
+   },
+   {
+    "repo": "google/skills",
+    "skill": "managed-airflow-dag-troubleshooting",
+    "installs": "6.3K"
+   }
+  ],
+  "skills_sh_ms": 2586,
+  "claudeforge": [
+   "airflow-dag-patterns"
+  ],
+  "claudeforge_ms": 13
+ },
+ "Build a LangGraph agent with a review step before tools run": {
+  "skills_sh": [
+   {
+    "repo": "timeseriesreplica880/golang-concurrency-kit",
+    "skill": "langgraph-agent",
+    "installs": "8.4K"
+   },
+   {
+    "repo": "salvador85260/git-guardrails-claude-code-langgraph-agent-kit",
+    "skill": "langgraph-agent",
+    "installs": "3.9K"
+   },
+   {
+    "repo": "webhook555/cloudflare-og-image-satori-cloudflare-rss-aggregator-kit",
+    "skill": "langgraph-agent",
+    "installs": "4K"
+   }
+  ],
+  "skills_sh_ms": 2912,
+  "claudeforge": [
+   "langgraph",
+   "audit-agent-run-evidence",
+   "code-review-and-quality"
+  ],
+  "claudeforge_ms": 12
+ },
+ "Generate invoices for our customers each month": {
+  "skills_sh": [
+   {
+    "repo": "reyansh44423/musetalk-avatar-sync-liveportrait-animation-kit",
+    "skill": "stripe-invoice-generation",
+    "installs": "4.7K"
+   },
+   {
+    "repo": "eachlabs/skills",
+    "skill": "invoice-generation",
+    "installs": "330"
+   },
+   {
+    "repo": "finsilabs/awesome-ecommerce-skills",
+    "skill": "invoice-generation-automation",
+    "installs": "107"
+   }
+  ],
+  "skills_sh_ms": 1840,
+  "claudeforge": [
+   "openapi-spec-generation",
+   "documentation-generation-doc-generate"
+  ],
+  "claudeforge_ms": 11
+ },
+ "Prepare our iOS app for App Store submission": {
+  "skills_sh": [
+   {
+    "repo": "itsncki-design/app-store-submission-auditor",
+    "skill": "app-store-submission-auditor",
+    "installs": "157"
+   },
+   {
+    "repo": "charleswiltgen/axiom",
+    "skill": "axiom-app-store-submission",
+    "installs": "115"
+   },
+   {
+    "repo": "kimny1143/claude-code-template",
+    "skill": "ios-app-store-submission",
+    "installs": "88"
+   }
+  ],
+  "skills_sh_ms": 2651,
+  "claudeforge": [],
+  "claudeforge_ms": 10
+ },
+ "Add GraphQL subscriptions for live order updates": {
+  "skills_sh": [
+   {
+    "repo": "shopify/shopify-ai-toolkit",
+    "skill": "shopify-admin",
+    "installs": "18K"
+   },
+   {
+    "repo": "samber/cc-skills-golang",
+    "skill": "golang-graphql",
+    "installs": "40.6K"
+   },
+   {
+    "repo": "jeffallan/claude-skills",
+    "skill": "graphql-architect",
+    "installs": "4.7K"
+   }
+  ],
+  "skills_sh_ms": 2693,
+  "claudeforge": [
+   "graphql"
+  ],
+  "claudeforge_ms": 12
+ },
+ "Set up Terraform for a Google Cloud project with a GKE cluster": {
+  "skills_sh": [
+   {
+    "repo": "datadog-labs/agent-skills",
+    "skill": "dd-gcp-integration",
+    "installs": "156"
+   },
+   {
+    "repo": "datadog-labs/agent-skills",
+    "skill": "dd-agent-install-kubernetes",
+    "installs": "126"
+   },
+   {
+    "repo": "awslabs/startups",
+    "skill": "gcp-to-aws",
+    "installs": "147"
+   }
+  ],
+  "skills_sh_ms": 2142,
+  "claudeforge": [
+   "terraform-skill",
+   "terraform-specialist",
+   "terraform-infrastructure"
+  ],
+  "claudeforge_ms": 16
+ },
+ "Write Kubernetes manifests for a Redis cluster": {
+  "skills_sh": [
+   {
+    "repo": "mukul975/anthropic-cybersecurity-skills",
+    "skill": "scanning-kubernetes-manifests-with-kubesec",
+    "installs": "115"
+   },
+   {
+    "repo": "thebushidocollective/han",
+    "skill": "kubernetes-manifests",
+    "installs": "44"
+   },
+   {
+    "repo": "jkappers/agent-skills",
+    "skill": "kubernetes-manifests",
+    "installs": "8"
+   }
+  ],
+  "skills_sh_ms": 2171,
+  "claudeforge": [
+   "k8s-manifest-generator",
+   "redis",
+   "redis-cli"
+  ],
+  "claudeforge_ms": 8
+ },
+ "Improve the Core Web Vitals of our Next.js store": {
+  "skills_sh": [
+   {
+    "repo": "addyosmani/web-quality-skills",
+    "skill": "core-web-vitals",
+    "installs": "41.6K"
+   },
+   {
+    "repo": "kostja94/marketing-skills",
+    "skill": "core-web-vitals",
+    "installs": "1.3K"
+   },
+   {
+    "repo": "tech-leads-club/agent-skills",
+    "skill": "core-web-vitals",
+    "installs": "321"
+   }
+  ],
+  "skills_sh_ms": 2552,
+  "claudeforge": [
+   "web-performance-optimization",
+   "seo-fundamentals",
+   "landing-page-generator"
+  ],
+  "claudeforge_ms": 13
+ }
+}

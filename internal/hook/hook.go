@@ -86,6 +86,12 @@ func Register(event string, h Handler) {
 	sort.SliceStable(handlers[event], func(i, j int) bool { return handlers[event][i].Order < handlers[event][j].Order })
 }
 
+var observers []func(*Context, []*Result)
+
+// Observe registers a function that sees every event after the handlers ran, with their answers.
+// Observers cannot change the answer; the recorder uses this to log decisions.
+func Observe(fn func(*Context, []*Result)) { observers = append(observers, fn) }
+
 // Events maps CLI event names to Claude Code's names.
 var Events = map[string]string{
 	"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "pre-tool-use": "PreToolUse",
@@ -126,8 +132,15 @@ func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome stri
 			results = append(results, r)
 		}
 	}
-	if out := merge(name, results); out != nil {
+	out := merge(name, results)
+	if out != nil {
 		json.NewEncoder(stdout).Encode(out)
+	}
+	for _, observe := range observers {
+		func() {
+			defer func() { recover() }()
+			observe(ctx, results)
+		}()
 	}
 	if len(failures) > 0 {
 		fmt.Fprintf(stderr, "claudeforge %s: %s\n", event, strings.Join(failures, "; "))

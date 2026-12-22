@@ -41,3 +41,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 9: security and quality gates
 - The guard and gate are ports of a prototype that had already been through an independent review; every fix from that review has a regression test here.
 - The user asked to publish the project to their GitHub account and show it on their profile once the build is done.
+
+## Phase 10: chat history and action recorder
+- Token numbers come from Claude Code's own local transcripts rather than estimates; checked against the usage Claude Code reports.
+- The user asked for a professional README, the repository's About section, a release with packages, and an improved GitHub profile, touching public repositories only.

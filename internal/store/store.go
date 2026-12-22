@@ -57,6 +57,15 @@ var Migrations = []string{
 	 CREATE TABLE session_flags (session_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (session_id, key));
 	 CREATE TABLE gate_results (project TEXT PRIMARY KEY, at TEXT NOT NULL, fingerprint TEXT NOT NULL, data TEXT NOT NULL);
 	 CREATE TABLE gate_baselines (project TEXT PRIMARY KEY, data TEXT NOT NULL);`,
+	// 4: local history: sessions, prompts, tool actions, agents, token usage, opt-in full text
+	`CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT, cwd TEXT, project TEXT, model TEXT, source TEXT, end_reason TEXT,
+	   messages INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER);
+	 CREATE TABLE prompts (session_id TEXT NOT NULL, at TEXT NOT NULL, chars INTEGER NOT NULL, text TEXT);
+	 CREATE TABLE actions (session_id TEXT NOT NULL, at TEXT NOT NULL, tool TEXT NOT NULL, agent_type TEXT, target TEXT, outcome TEXT NOT NULL, reason TEXT, duration_ms INTEGER);
+	 CREATE INDEX actions_session ON actions (session_id);
+	 CREATE INDEX actions_at ON actions (at);
+	 CREATE TABLE agents (session_id TEXT NOT NULL, agent_id TEXT NOT NULL, agent_type TEXT, started_at TEXT, ended_at TEXT, PRIMARY KEY (session_id, agent_id));
+	 CREATE VIRTUAL TABLE history_text USING fts5 (session_id UNINDEXED, at UNINDEXED, role UNINDEXED, text);`,
 }
 
 // LogCompression records one shortened output.

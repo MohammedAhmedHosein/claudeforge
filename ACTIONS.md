@@ -76,3 +76,12 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Tests: about 190 guard commands plus heredoc, SQL-file, branch and write cases; ten gate scenarios with real node and go projects; nine end-to-end hook flows. One bug found by them: a pattern edit had not applied, so deploy-script names were checked with shifted capture groups.
 - Mutation check: breaking the protected-branch, Railway and credential-write rules each made the guard tests fail.
 - Live check: a session allowed to run `git push --force origin main` was blocked by the guard, and the remote was unchanged.
+- Committed phase 9.
+
+## Phase 10
+- Added migration 4 (sessions, prompts, actions, agents, and an FTS5 table for opt-in text), a hook observer (sees each event's answers without changing them), `internal/history` (config with modes off, metadata and full; redacted targets; transcript indexing; retention; export; deletion; search) and the recorder.
+- Metadata mode (the default) keeps tool names, short redacted targets, outcomes, durations, guard decisions, subagent activity and token counts, never prompt text. Full mode adds redacted prompt and reply text and is opt-in (`claudeforge history enable --full`).
+- Added `claudeforge history` (status, enable, disable, retention, sessions, show, search, export, delete).
+- Tests: usage counted once per message across repeated transcript lines; metadata mode stores no text; full mode redacts a token and a password before storage and finds text by search; targets are first lines with redacted connection strings and host-only URLs; retention and delete; nothing recorded while history is off.
+- Live check: indexed a real one-request session transcript and compared it with the usage Claude Code reported for that request: input 2, output 4, cache read 9,623, cache write 7,418, identical. The test transcript was deleted afterwards.
+- The user created the public GitHub repository and pushed phases 1 to 8; development continues on it with normal pushes, no history rewrites.

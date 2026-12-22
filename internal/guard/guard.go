@@ -25,7 +25,7 @@ type Verdict struct{ Decision, Reason string }
 
 var (
 	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
-	systemDirs   = regexp.MustCompile(`^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?)$`)
+	systemDirs   = regexp.MustCompile(`(?i)^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|\$env:(USERPROFILE|HOMEDRIVE|SystemRoot)/?\*?|[a-z]:/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?|[a-z]:/(Windows|Users|Program Files[^/]*|ProgramData)(/[^/]*)?/?\*?)$`)
 	homeFolder   = regexp.MustCompile(`^(~|\$\{?HOME\}?|/Users/[^/]+|/home/[^/]+)/([^/*]+)/?\*?$`)
 	personal     = set("Desktop Documents Downloads Pictures Movies Music .ssh .claude .config .gnupg .aws .kube")
 	sqlClients   = set("psql mysql mariadb sqlite3 sqlcmd sqlplus cockroach clickhouse-client duckdb mongosh mongo")
@@ -65,6 +65,12 @@ func set(words string) map[string]bool {
 
 // Command checks a shell command line run in cwd.
 func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
+
+// PowerShell checks a command for the PowerShell tool. Backslashes are path separators there, not
+// escapes, so paths are normalised to forward slashes before the shared checks run.
+func PowerShell(command, cwd string) Verdict {
+	return inspect(strings.ReplaceAll(command, `\`, "/"), cwd, 0)
+}
 
 func inspect(command, cwd string, depth int) Verdict {
 	if depth > 4 {
@@ -178,8 +184,8 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			}
 		}
 	}
-	switch program {
-	case "rm":
+	switch strings.ToLower(program) {
+	case "rm", "remove-item", "ri", "del", "erase", "rd", "rmdir":
 		return checkRm(args)
 	case "git":
 		return checkGit(args, cwd)
@@ -373,16 +379,25 @@ func contains(list []string, s string) bool {
 }
 
 func checkRm(args []string) Verdict {
-	flags := ""
+	recursive := false
 	var targets []string
 	for _, a := range args {
-		if strings.HasPrefix(a, "-") {
-			flags += strings.TrimLeft(a, "-")
-		} else {
+		lower := strings.ToLower(a)
+		switch {
+		case strings.HasPrefix(a, "--"):
+			recursive = recursive || lower == "--recursive" || lower == "--recurse"
+		case strings.HasPrefix(a, "-") && regexp.MustCompile(`^-[rRfidvIx]+$`).MatchString(a):
+			recursive = recursive || strings.ContainsAny(a, "rR") // rm -rf, -fr, -R
+		case strings.HasPrefix(a, "-"):
+			name := lower[1:] // PowerShell parameters may be abbreviated: -r, -rec, -recurse
+			recursive = recursive || (len(name) >= 1 && strings.HasPrefix("recurse", name))
+		case len(a) == 2 && a[0] == '/':
+			recursive = recursive || lower == "/s" // del /s, rd /s
+		default:
 			targets = append(targets, a)
 		}
 	}
-	if !regexp.MustCompile(`[rR]|recursive`).MatchString(flags) {
+	if !recursive {
 		return Verdict{}
 	}
 	for _, t := range targets {

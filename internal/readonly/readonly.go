@@ -28,6 +28,8 @@ var (
 	look     = set("ls cat head tail wc grep egrep rg ag find tree stat file du sort uniq cut tr nl column jq diff comm pwd cd echo printf true test [ date which basename dirname realpath sed awk for done fi zipinfo strings xxd od shasum md5 uname sw_vers procsub")
 	checkers = set("pytest vitest jest mocha tsc eslint mypy pyright phpunit rspec")
 	shellSet = set("export set unset type shopt")
+	// read-only PowerShell commands, for reviewer agents on Windows
+	powershellLook = set("get-content gc get-childitem gci dir get-item test-path get-location select-string sls measure-object get-filehash format-list format-table write-output")
 
 	writesReport = regexp.MustCompile(`(^| )(-o|--output-file|--outputFile|--output|--outfile|--junit\S*|--coverage\S*|--cache-location\S*)(=| |$)`)
 	fixes        = regexp.MustCompile(`--(fix|write|update\S*|watch)\b|(^| )-u( |$)`)
@@ -163,7 +165,7 @@ func allowed(program string, args []string, temps map[string]bool) bool {
 		}
 		return len(paths) >= 2 && isTemp(paths[len(paths)-1], temps)
 	}
-	return program == "" || look[program] // "" is a line of only VAR=value assignments
+	return program == "" || look[program] || powershellLook[strings.ToLower(program)] // "" is a line of only VAR=value assignments
 }
 
 func runsChecks(program string, args []string, rest string) bool {

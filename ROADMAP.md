@@ -13,7 +13,7 @@ Status of the 0.1 development phases. Each phase ends with tests and a commit.
 - [x] 9. Security and quality gates
 - [x] 10. Chat history and action recorder
 - [x] 11. Analytics and terminal interface
-- [ ] 12. Cross-platform compatibility
+- [x] 12. Cross-platform compatibility (Linux and Windows run-time tests pending CI)
 - [ ] 13. Updates and rollback
 - [ ] 14. Documentation and release
 

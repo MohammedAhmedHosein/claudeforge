@@ -21,8 +21,10 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	}()
 	var v guard.Verdict
 	switch ctx.In.ToolName {
-	case "Bash", "PowerShell":
+	case "Bash":
 		v = guard.Command(ctx.In.Command(), ctx.In.Cwd)
+	case "PowerShell":
+		v = guard.PowerShell(ctx.In.Command(), ctx.In.Cwd)
 	case "Write", "Edit", "NotebookEdit":
 		var in struct {
 			FilePath     string `json:"file_path"`

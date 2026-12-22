@@ -320,6 +320,24 @@ func TestWrites(t *testing.T) {
 	}
 }
 
+func TestPowerShellCommands(t *testing.T) {
+	cases := map[string]string{
+		`Remove-Item -Recurse -Force C:\`:              "deny",
+		`Remove-Item -Recurse -Force C:\Users\someone`: "deny",
+		`rm -r -fo $env:USERPROFILE`:                   "deny",
+		`Remove-Item -Recurse .\node_modules`:          "",
+		`git push --force origin main`:                 "deny",
+		`Remove-Item C:\Users\me\notes.txt`:            "",
+		`del /s /q C:\Windows`:                         "deny",
+		`npx prisma migrate reset --force`:             "ask",
+	}
+	for command, want := range cases {
+		if got := PowerShell(command, "/"); got.Decision != want {
+			t.Errorf("%q: got %q want %q (%s)", command, got.Decision, want, got.Reason)
+		}
+	}
+}
+
 func TestDeployNames(t *testing.T) {
 	for name, want := range map[string]bool{"deploy": true, "deploy:prod": true, "test:deploy": true, "release-notes": false, "deployment": false, "deploy_test": false, "ship": true} {
 		if deploys(name, false) != want {

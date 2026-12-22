@@ -49,3 +49,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 11: analytics and terminal interface
 - Savings are reported in measured characters, with token figures labelled as estimates; transcript token totals are exact.
 - CI on GitHub is blocked by an account billing lock, which only the account owner can resolve.
+
+## Phase 12: cross-platform compatibility
+- A Windows review found that PowerShell commands needed their own path handling in the guard; fixed with tests.
+- Linux and Windows run-time behaviour stays marked as not verified until CI can run.

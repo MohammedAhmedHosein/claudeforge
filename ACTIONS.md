@@ -92,3 +92,10 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Tests: the report on recorded fixtures (cache hit 90%, savings, guard decisions, skills, empty future window) and the dashboard model (tabs, search, quit) without a terminal. Pass.
 - Hook latency after linking the dashboard libraries: pre-tool-use median 4.1 ms (p95 4.8), post-tool-use median 10.9 ms (p95 14.9).
 - GitHub Actions did not start any job on the pushed commits: GitHub reports the account is locked due to a billing issue. CI results are therefore not available yet.
+- Committed and pushed phase 11.
+
+## Phase 12
+- Reviewed the code for Windows. Found that PowerShell paths were mangled (backslashes read as escapes) and PowerShell deletes were not recognised. Added `guard.PowerShell` (normalises separators), Windows system and home folders to the protected paths, `Remove-Item`/`del`/`rd` handling with proper flag parsing (rm clusters, PowerShell `-Recurse` and its abbreviations, cmd `/s`), and read-only PowerShell commands for reviewer agents.
+- The old recursive-flag check (from the prototype) treated any flag containing "r", such as `--force`, as recursive; replaced by real flag parsing.
+- Tests: eight PowerShell guard cases. `make cross` built all six targets; `go vet` and test-binary compilation passed for linux/amd64 and windows/amd64. Running the suite on Linux and Windows is not verified locally (no Docker daemon or Windows machine; CI blocked by the billing lock).
+- Wrote `docs/platforms.md`.

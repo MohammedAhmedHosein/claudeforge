@@ -30,6 +30,10 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Test install.ps1 against a local release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/test-install-ps1.ps1
       - name: Cross-compile every release target
         if: runner.os == 'Linux'
         run: make cross

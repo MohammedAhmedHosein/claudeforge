@@ -12,3 +12,11 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Created the Go module, `cmd/claudeforge`, `internal/cli` (command registry, exit codes) and `internal/version` (linker-set build info).
 - Added Makefile targets (build, test, cover, vet, cross, plugin-validate, bench), the CI workflow (vet, race tests on Linux, macOS and Windows, cross-compilation) and the Apache-2.0 license text from apache.org.
 - Ran `go vet ./...` and `go test ./...`: pass. Built the binary.
+- Committed phase 2.
+
+## Phase 3
+- Added `internal/env` (OS, Claude Code path and version, config and data folders, optional tools) and `claudeforge doctor`.
+- Wrote `install/install.sh` and `install/install.ps1`: they download one archive plus `checksums.txt`, verify SHA-256, verify the cosign signature when cosign is present, keep the previous binary, and run `claudeforge install` unless `CLAUDEFORGE_NO_SETUP=1`.
+- Tests: `install/install_test.go` serves a fake release over HTTP and checks a good install, a tampered archive (refused, nothing installed), a malformed tag, and that the previous binary is kept. Ran locally: pass.
+- `install.ps1` is exercised by `.github/scripts/test-install-ps1.ps1` on the Windows CI runner. Not run locally (no PowerShell on the development Mac).
+- Added copyright notice (LICENSE appendix line, NOTICE, README) at the user's request.

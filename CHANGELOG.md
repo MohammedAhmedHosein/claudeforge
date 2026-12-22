@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-22
+
+### Fixed
+- `claudeforge install` and `update` no longer say the status line and spinner were "added" when an earlier install had already added them; they now say "in place".
+
 ## [0.2.1] - 2026-12-22
 
 ### Fixed

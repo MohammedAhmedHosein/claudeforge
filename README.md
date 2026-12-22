@@ -30,45 +30,47 @@ Claude Code is powerful, and sometimes too eager. ClaudeForge adds the habits of
 
 ## 🚀 Install in one line
 
-Pick one. Both take about a minute.
+Pick **one** of the two options below. Each takes about a minute.
 
-<table>
-<tr><th>🧩 As a Claude Code plugin</th><th>⚡ Full install (recommended)</th></tr>
-<tr><td valign="top">
+### ⚡ Option 1: Full install (recommended)
 
-```sh
-claude plugin install claudeforge \
-  --marketplace MohammedAhmedHosein/claudeforge
-```
+Adds the `claudeforge` command, the live dashboard, the status line and the guided setup.
 
-Or inside Claude Code:
-`/plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge`
+**🍎 macOS and 🐧 Linux**
 
-You get the guard, quality gates, agents and skills. On the first session the plugin downloads its helper program and checks it against checksums stored in the plugin.
-
-</td><td valign="top">
-
-**macOS and Linux**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh
 ```
 
-**Windows (PowerShell)**
+**🪟 Windows (PowerShell)**
+
 ```powershell
 irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
 ```
 
-Adds the `claudeforge` command, the dashboard, the status line and the guided setup.
+### 🧩 Option 2: Claude Code plugin only
 
-</td></tr>
-</table>
+Gives you the guard, quality gates, agents and skills inside Claude Code.
+
+```sh
+claude plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge
+```
+
+Or type this inside Claude Code:
+
+```text
+/plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge
+```
+
+On the first session the plugin downloads its helper program and checks it against checksums stored in the plugin.
+
+### 👀 What you will see
 
 The full installer verifies its download, then opens the **guided setup**: tick what you want and watch each step.
 
-<p align="center">
-  <img src="docs/images/installer.png" alt="The installer: system, release, download, verified checksum, installed" width="49%">
-  <img src="docs/images/setup.png" alt="Guided setup: choose permission rules, status line, spinner, skill catalog and history mode" width="49%">
-</p>
+<p align="center"><img src="docs/images/installer.png" alt="The installer: system, release, download, verified checksum, installed" width="760"></p>
+
+<p align="center"><img src="docs/images/setup.png" alt="Guided setup: choose permission rules, status line, spinner, skill catalog and history mode" width="760"></p>
 
 > **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog.
 > Prefer to read installers first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.

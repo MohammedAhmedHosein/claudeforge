@@ -35,10 +35,11 @@ func fg(c lipgloss.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground
 // card is a KPI tile: an icon and label, a big value, and a note.
 func card(width int, icon, label, value, note string, accent lipgloss.Color) string {
 	inner := max(width-4, 10)
+	text := inner - 2 // the panel's padding takes one column on each side
 	body := lipgloss.JoinVertical(lipgloss.Left,
-		muted.Render(icon+" "+label),
-		bold.Foreground(accent).Render(value),
-		faint.Render(truncate(note, inner)),
+		muted.Render(truncate(icon+" "+label, text)),
+		bold.Foreground(accent).Render(truncate(value, text)),
+		faint.Render(truncate(note, text)),
 	)
 	return panel.Width(inner).BorderForeground(accent).Render(body)
 }

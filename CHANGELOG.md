@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Dashboard cards keep each line inside the card; a long note no longer wraps and makes one card taller than the others.
+
+### Docs
+- The README is rewritten to be quicker to read: icons, diagrams of how the guard, skill selection and verified downloads work, and screenshots rendered from real output.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

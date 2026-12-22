@@ -25,3 +25,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 - The plugin holds every Claude-facing piece; the CLI only adds owned permission rules and a manifest.
 - Workflow guidance is a SessionStart context, not a CLAUDE.md edit, so disabling the plugin removes it.
 - Found during testing: Claude Code's own uninstall leaves empty settings keys; ClaudeForge now cleans those it caused.
+
+## Phase 6: skill discovery
+- Ported the catalog review from the working prototype so its calibrated thresholds carry over, and cross-checked the Go result against the prototype on the same release.
+- Search stays local; at most three suggestions per prompt, only when two or more words match.

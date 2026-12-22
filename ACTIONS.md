@@ -38,3 +38,13 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Live check: one `claude -p` session with `--plugin-dir plugin` ran `claudeforge hook session-start` (exit 0) and the model confirmed it saw the ClaudeForge context.
 - Hook latency over 30 runs of `hook pre-tool-use`: median 3.2 ms, p95 12.4 ms. The first run in the live session took 437 ms, which looks like macOS's first-launch check of a new unsigned binary.
 - Added a CI job that installs Claude Code, validates the plugin and runs the integration test (not yet run in CI).
+- Committed phase 5.
+
+## Phase 6
+- Added `internal/store` (modernc.org/sqlite, WAL, busy timeout, numbered migrations, refuses newer schemas). Tested: reopen keeps data, eight concurrent writers succeed.
+- Added `internal/catalog`: Go port of the prototype's review rules and classification; fetch of a pinned release by sparse git clone with hooks and symlinks disabled; copy of approved skills only; versions, activation after a consistency check, rollback, decisions bound to a content hash, diff between versions; BM25 search in SQLite; index of installed skills refreshed when they change.
+- Added `claudeforge catalog` (status, search, show, update, apply, rollback, list, findings, decide, check), the `user-prompt-submit` handler (at most three confident matches plus a risk note) and the plugin skill `skill-library`.
+- Tests on a generated release cover every status, search with and without restricted skills, show with cautions, diff, activation, rollback, outdated decisions and damage detection. Two real bugs found by them: "kubernetes" was folded to "kubernete" (also in the prototype), and reviewing the active version could overwrite its rows before refusing.
+- Real catalog v22.9.0 reviewed by the Go engine in 11 s: approved 3582, restricted 156, incompatible 66, quarantined 65, conflict 11, deprecated 1, duplicate 1. This matches the prototype's result once its 8 manual approvals are removed.
+- 18 realistic prompts through the real hook: suggestions match the prototype's, and a Godot prompt now finds `godot-2d-movement`; a README typo gets no suggestion.
+- Prompt hook latency was 69 ms (median) because SQLite scanned all terms; forcing the join order fixed it: median 7.7 to 10.8 ms, p95 17 to 42 ms.

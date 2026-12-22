@@ -1,0 +1,100 @@
+// Package store is ClaudeForge's local SQLite database: one file, WAL mode, numbered migrations.
+package store
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	_ "modernc.org/sqlite" // pure-Go SQLite driver, no CGO
+)
+
+// DB wraps the connection.
+type DB struct{ *sql.DB }
+
+// Path is the database file inside ClaudeForge's home.
+func Path(forgeHome string) string { return filepath.Join(forgeHome, "forge.db") }
+
+// Open opens (creating if needed) and migrates the database.
+func Open(path string) (*DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	dsn := "file:" + filepath.ToSlash(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
+	conn, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(1)
+	db := &DB{conn}
+	if err := db.migrate(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	os.Chmod(path, 0o600)
+	return db, nil
+}
+
+// Migrations are applied in order; never edit one that has shipped, add a new one.
+var Migrations = []string{
+	// 1: skill catalog and search index
+	`CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+	 CREATE TABLE catalog_versions (tag TEXT PRIMARY KEY, commit_id TEXT, source TEXT, reviewed_at TEXT, counts TEXT);
+	 CREATE TABLE catalog_skills (tag TEXT NOT NULL, id TEXT NOT NULL, status TEXT NOT NULL, risk TEXT, category TEXT, source TEXT,
+	   description TEXT, hash TEXT, reasons TEXT, findings TEXT, files INTEGER, setup TEXT, PRIMARY KEY (tag, id));
+	 CREATE TABLE decisions (id TEXT PRIMARY KEY, decision TEXT NOT NULL, reason TEXT NOT NULL, hash TEXT NOT NULL, decided_at TEXT NOT NULL);
+	 CREATE TABLE search_docs (ns TEXT NOT NULL, n INTEGER NOT NULL, id TEXT NOT NULL, description TEXT, kind TEXT, len INTEGER NOT NULL, PRIMARY KEY (ns, n));
+	 CREATE TABLE search_terms (ns TEXT NOT NULL, term TEXT NOT NULL, n INTEGER NOT NULL, tf INTEGER NOT NULL);
+	 CREATE INDEX search_terms_lookup ON search_terms (ns, term);`,
+}
+
+func (db *DB) migrate() error {
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	var current int
+	if err := db.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&current); err != nil {
+		return err
+	}
+	if current > len(Migrations) {
+		return fmt.Errorf("the database is from a newer ClaudeForge (schema %d, this one knows %d); update claudeforge", current, len(Migrations))
+	}
+	for i := current; i < len(Migrations); i++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		for _, stmt := range strings.Split(Migrations[i], ";") {
+			if strings.TrimSpace(stmt) == "" {
+				continue
+			}
+			if _, err := tx.Exec(stmt); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("migration %d: %v", i+1, err)
+			}
+		}
+		if _, err := tx.Exec(`INSERT INTO schema_version (version) VALUES (?)`, i+1); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Get reads a key from the kv table; "" when absent.
+func (db *DB) Get(key string) string {
+	var v string
+	db.QueryRow(`SELECT value FROM kv WHERE key = ?`, key).Scan(&v)
+	return v
+}
+
+// Set writes a key.
+func (db *DB) Set(key, value string) error {
+	_, err := db.Exec(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}

@@ -7,7 +7,7 @@ Status of the 0.1 development phases. Each phase ends with tests and a commit.
 - [x] 3. CLI and installer
 - [x] 4. Backup and configuration management
 - [x] 5. Native Claude plugin
-- [ ] 6. Skill discovery
+- [x] 6. Skill discovery
 - [ ] 7. Specialized agents
 - [ ] 8. Token optimization
 - [ ] 9. Security and quality gates

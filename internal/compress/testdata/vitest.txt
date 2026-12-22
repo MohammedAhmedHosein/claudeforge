@@ -1,0 +1,433 @@
+ ✓ src/mod0/file0.test.ts (1 tests) 0ms
+   ✓ handles case 0 of module 0
+   ✓ handles case 1 of module 0
+   ✓ handles case 2 of module 0
+   ✓ handles case 3 of module 0
+   ✓ handles case 4 of module 0
+   ✓ handles case 5 of module 0
+ ✓ src/mod1/file1.test.ts (2 tests) 3ms
+   ✓ handles case 0 of module 1
+   ✓ handles case 1 of module 1
+   ✓ handles case 2 of module 1
+   ✓ handles case 3 of module 1
+   ✓ handles case 4 of module 1
+   ✓ handles case 5 of module 1
+ ✓ src/mod2/file2.test.ts (3 tests) 6ms
+   ✓ handles case 0 of module 2
+   ✓ handles case 1 of module 2
+   ✓ handles case 2 of module 2
+   ✓ handles case 3 of module 2
+   ✓ handles case 4 of module 2
+   ✓ handles case 5 of module 2
+ ✓ src/mod3/file3.test.ts (4 tests) 9ms
+   ✓ handles case 0 of module 3
+   ✓ handles case 1 of module 3
+   ✓ handles case 2 of module 3
+   ✓ handles case 3 of module 3
+   ✓ handles case 4 of module 3
+   ✓ handles case 5 of module 3
+ ✓ src/mod4/file4.test.ts (5 tests) 12ms
+   ✓ handles case 0 of module 4
+   ✓ handles case 1 of module 4
+   ✓ handles case 2 of module 4
+   ✓ handles case 3 of module 4
+   ✓ handles case 4 of module 4
+   ✓ handles case 5 of module 4
+ ✓ src/mod5/file5.test.ts (6 tests) 15ms
+   ✓ handles case 0 of module 5
+   ✓ handles case 1 of module 5
+   ✓ handles case 2 of module 5
+   ✓ handles case 3 of module 5
+   ✓ handles case 4 of module 5
+   ✓ handles case 5 of module 5
+ ✓ src/mod6/file6.test.ts (7 tests) 18ms
+   ✓ handles case 0 of module 6
+   ✓ handles case 1 of module 6
+   ✓ handles case 2 of module 6
+   ✓ handles case 3 of module 6
+   ✓ handles case 4 of module 6
+   ✓ handles case 5 of module 6
+ ✓ src/mod0/file7.test.ts (8 tests) 21ms
+   ✓ handles case 0 of module 7
+   ✓ handles case 1 of module 7
+   ✓ handles case 2 of module 7
+   ✓ handles case 3 of module 7
+   ✓ handles case 4 of module 7
+   ✓ handles case 5 of module 7
+ ✓ src/mod1/file8.test.ts (9 tests) 24ms
+   ✓ handles case 0 of module 8
+   ✓ handles case 1 of module 8
+   ✓ handles case 2 of module 8
+   ✓ handles case 3 of module 8
+   ✓ handles case 4 of module 8
+   ✓ handles case 5 of module 8
+ ✓ src/mod2/file9.test.ts (1 tests) 27ms
+   ✓ handles case 0 of module 9
+   ✓ handles case 1 of module 9
+   ✓ handles case 2 of module 9
+   ✓ handles case 3 of module 9
+   ✓ handles case 4 of module 9
+   ✓ handles case 5 of module 9
+ ✓ src/mod3/file10.test.ts (2 tests) 30ms
+   ✓ handles case 0 of module 10
+   ✓ handles case 1 of module 10
+   ✓ handles case 2 of module 10
+   ✓ handles case 3 of module 10
+   ✓ handles case 4 of module 10
+   ✓ handles case 5 of module 10
+ ✓ src/mod4/file11.test.ts (3 tests) 33ms
+   ✓ handles case 0 of module 11
+   ✓ handles case 1 of module 11
+   ✓ handles case 2 of module 11
+   ✓ handles case 3 of module 11
+   ✓ handles case 4 of module 11
+   ✓ handles case 5 of module 11
+ ✓ src/mod5/file12.test.ts (4 tests) 36ms
+   ✓ handles case 0 of module 12
+   ✓ handles case 1 of module 12
+   ✓ handles case 2 of module 12
+   ✓ handles case 3 of module 12
+   ✓ handles case 4 of module 12
+   ✓ handles case 5 of module 12
+ ✓ src/mod6/file13.test.ts (5 tests) 39ms
+   ✓ handles case 0 of module 13
+   ✓ handles case 1 of module 13
+   ✓ handles case 2 of module 13
+   ✓ handles case 3 of module 13
+   ✓ handles case 4 of module 13
+   ✓ handles case 5 of module 13
+ ✓ src/mod0/file14.test.ts (6 tests) 42ms
+   ✓ handles case 0 of module 14
+   ✓ handles case 1 of module 14
+   ✓ handles case 2 of module 14
+   ✓ handles case 3 of module 14
+   ✓ handles case 4 of module 14
+   ✓ handles case 5 of module 14
+ ✓ src/mod1/file15.test.ts (7 tests) 45ms
+   ✓ handles case 0 of module 15
+   ✓ handles case 1 of module 15
+   ✓ handles case 2 of module 15
+   ✓ handles case 3 of module 15
+   ✓ handles case 4 of module 15
+   ✓ handles case 5 of module 15
+ ✓ src/mod2/file16.test.ts (8 tests) 48ms
+   ✓ handles case 0 of module 16
+   ✓ handles case 1 of module 16
+   ✓ handles case 2 of module 16
+   ✓ handles case 3 of module 16
+   ✓ handles case 4 of module 16
+   ✓ handles case 5 of module 16
+ ✓ src/mod3/file17.test.ts (9 tests) 51ms
+   ✓ handles case 0 of module 17
+   ✓ handles case 1 of module 17
+   ✓ handles case 2 of module 17
+   ✓ handles case 3 of module 17
+   ✓ handles case 4 of module 17
+   ✓ handles case 5 of module 17
+ ✓ src/mod4/file18.test.ts (1 tests) 54ms
+   ✓ handles case 0 of module 18
+   ✓ handles case 1 of module 18
+   ✓ handles case 2 of module 18
+   ✓ handles case 3 of module 18
+   ✓ handles case 4 of module 18
+   ✓ handles case 5 of module 18
+ ✓ src/mod5/file19.test.ts (2 tests) 57ms
+   ✓ handles case 0 of module 19
+   ✓ handles case 1 of module 19
+   ✓ handles case 2 of module 19
+   ✓ handles case 3 of module 19
+   ✓ handles case 4 of module 19
+   ✓ handles case 5 of module 19
+ ✓ src/mod6/file20.test.ts (3 tests) 60ms
+   ✓ handles case 0 of module 20
+   ✓ handles case 1 of module 20
+   ✓ handles case 2 of module 20
+   ✓ handles case 3 of module 20
+   ✓ handles case 4 of module 20
+   ✓ handles case 5 of module 20
+ ✓ src/mod0/file21.test.ts (4 tests) 63ms
+   ✓ handles case 0 of module 21
+   ✓ handles case 1 of module 21
+   ✓ handles case 2 of module 21
+   ✓ handles case 3 of module 21
+   ✓ handles case 4 of module 21
+   ✓ handles case 5 of module 21
+ ✓ src/mod1/file22.test.ts (5 tests) 66ms
+   ✓ handles case 0 of module 22
+   ✓ handles case 1 of module 22
+   ✓ handles case 2 of module 22
+   ✓ handles case 3 of module 22
+   ✓ handles case 4 of module 22
+   ✓ handles case 5 of module 22
+ ✓ src/mod2/file23.test.ts (6 tests) 69ms
+   ✓ handles case 0 of module 23
+   ✓ handles case 1 of module 23
+   ✓ handles case 2 of module 23
+   ✓ handles case 3 of module 23
+   ✓ handles case 4 of module 23
+   ✓ handles case 5 of module 23
+ ✓ src/mod3/file24.test.ts (7 tests) 72ms
+   ✓ handles case 0 of module 24
+   ✓ handles case 1 of module 24
+   ✓ handles case 2 of module 24
+   ✓ handles case 3 of module 24
+   ✓ handles case 4 of module 24
+   ✓ handles case 5 of module 24
+ ✓ src/mod4/file25.test.ts (8 tests) 75ms
+   ✓ handles case 0 of module 25
+   ✓ handles case 1 of module 25
+   ✓ handles case 2 of module 25
+   ✓ handles case 3 of module 25
+   ✓ handles case 4 of module 25
+   ✓ handles case 5 of module 25
+ ✓ src/mod5/file26.test.ts (9 tests) 78ms
+   ✓ handles case 0 of module 26
+   ✓ handles case 1 of module 26
+   ✓ handles case 2 of module 26
+   ✓ handles case 3 of module 26
+   ✓ handles case 4 of module 26
+   ✓ handles case 5 of module 26
+ ✓ src/mod6/file27.test.ts (1 tests) 81ms
+   ✓ handles case 0 of module 27
+   ✓ handles case 1 of module 27
+   ✓ handles case 2 of module 27
+   ✓ handles case 3 of module 27
+   ✓ handles case 4 of module 27
+   ✓ handles case 5 of module 27
+ ✓ src/mod0/file28.test.ts (2 tests) 84ms
+   ✓ handles case 0 of module 28
+   ✓ handles case 1 of module 28
+   ✓ handles case 2 of module 28
+ ❯ src/pay/refund.test.ts (4 tests | 1 failed) 31ms
+   × refund > never refunds more than was paid
+     → expected 120 to be less than or equal to 100
+   ✓ handles case 3 of module 28
+   ✓ handles case 4 of module 28
+   ✓ handles case 5 of module 28
+ ✓ src/mod1/file29.test.ts (3 tests) 87ms
+   ✓ handles case 0 of module 29
+   ✓ handles case 1 of module 29
+   ✓ handles case 2 of module 29
+   ✓ handles case 3 of module 29
+   ✓ handles case 4 of module 29
+   ✓ handles case 5 of module 29
+ ✓ src/mod2/file30.test.ts (4 tests) 90ms
+   ✓ handles case 0 of module 30
+   ✓ handles case 1 of module 30
+   ✓ handles case 2 of module 30
+   ✓ handles case 3 of module 30
+   ✓ handles case 4 of module 30
+   ✓ handles case 5 of module 30
+ ✓ src/mod3/file31.test.ts (5 tests) 93ms
+   ✓ handles case 0 of module 31
+   ✓ handles case 1 of module 31
+   ✓ handles case 2 of module 31
+   ✓ handles case 3 of module 31
+   ✓ handles case 4 of module 31
+   ✓ handles case 5 of module 31
+ ✓ src/mod4/file32.test.ts (6 tests) 96ms
+   ✓ handles case 0 of module 32
+   ✓ handles case 1 of module 32
+   ✓ handles case 2 of module 32
+   ✓ handles case 3 of module 32
+   ✓ handles case 4 of module 32
+   ✓ handles case 5 of module 32
+ ✓ src/mod5/file33.test.ts (7 tests) 99ms
+   ✓ handles case 0 of module 33
+   ✓ handles case 1 of module 33
+   ✓ handles case 2 of module 33
+   ✓ handles case 3 of module 33
+   ✓ handles case 4 of module 33
+   ✓ handles case 5 of module 33
+ ✓ src/mod6/file34.test.ts (8 tests) 102ms
+   ✓ handles case 0 of module 34
+   ✓ handles case 1 of module 34
+   ✓ handles case 2 of module 34
+   ✓ handles case 3 of module 34
+   ✓ handles case 4 of module 34
+   ✓ handles case 5 of module 34
+ ✓ src/mod0/file35.test.ts (9 tests) 105ms
+   ✓ handles case 0 of module 35
+   ✓ handles case 1 of module 35
+   ✓ handles case 2 of module 35
+   ✓ handles case 3 of module 35
+   ✓ handles case 4 of module 35
+   ✓ handles case 5 of module 35
+ ✓ src/mod1/file36.test.ts (1 tests) 108ms
+   ✓ handles case 0 of module 36
+   ✓ handles case 1 of module 36
+   ✓ handles case 2 of module 36
+   ✓ handles case 3 of module 36
+   ✓ handles case 4 of module 36
+   ✓ handles case 5 of module 36
+ ✓ src/mod2/file37.test.ts (2 tests) 111ms
+   ✓ handles case 0 of module 37
+   ✓ handles case 1 of module 37
+   ✓ handles case 2 of module 37
+   ✓ handles case 3 of module 37
+   ✓ handles case 4 of module 37
+   ✓ handles case 5 of module 37
+ ✓ src/mod3/file38.test.ts (3 tests) 114ms
+   ✓ handles case 0 of module 38
+   ✓ handles case 1 of module 38
+   ✓ handles case 2 of module 38
+   ✓ handles case 3 of module 38
+   ✓ handles case 4 of module 38
+   ✓ handles case 5 of module 38
+ ✓ src/mod4/file39.test.ts (4 tests) 117ms
+   ✓ handles case 0 of module 39
+   ✓ handles case 1 of module 39
+   ✓ handles case 2 of module 39
+   ✓ handles case 3 of module 39
+   ✓ handles case 4 of module 39
+   ✓ handles case 5 of module 39
+ ✓ src/mod5/file40.test.ts (5 tests) 120ms
+   ✓ handles case 0 of module 40
+   ✓ handles case 1 of module 40
+   ✓ handles case 2 of module 40
+   ✓ handles case 3 of module 40
+   ✓ handles case 4 of module 40
+   ✓ handles case 5 of module 40
+ ✓ src/mod6/file41.test.ts (6 tests) 123ms
+   ✓ handles case 0 of module 41
+   ✓ handles case 1 of module 41
+   ✓ handles case 2 of module 41
+   ✓ handles case 3 of module 41
+   ✓ handles case 4 of module 41
+   ✓ handles case 5 of module 41
+ ✓ src/mod0/file42.test.ts (7 tests) 126ms
+   ✓ handles case 0 of module 42
+   ✓ handles case 1 of module 42
+   ✓ handles case 2 of module 42
+   ✓ handles case 3 of module 42
+   ✓ handles case 4 of module 42
+   ✓ handles case 5 of module 42
+ ✓ src/mod1/file43.test.ts (8 tests) 129ms
+   ✓ handles case 0 of module 43
+   ✓ handles case 1 of module 43
+   ✓ handles case 2 of module 43
+   ✓ handles case 3 of module 43
+   ✓ handles case 4 of module 43
+   ✓ handles case 5 of module 43
+ ✓ src/mod2/file44.test.ts (9 tests) 132ms
+   ✓ handles case 0 of module 44
+   ✓ handles case 1 of module 44
+   ✓ handles case 2 of module 44
+   ✓ handles case 3 of module 44
+   ✓ handles case 4 of module 44
+   ✓ handles case 5 of module 44
+ ✓ src/mod3/file45.test.ts (1 tests) 135ms
+   ✓ handles case 0 of module 45
+   ✓ handles case 1 of module 45
+   ✓ handles case 2 of module 45
+   ✓ handles case 3 of module 45
+   ✓ handles case 4 of module 45
+   ✓ handles case 5 of module 45
+ ✓ src/mod4/file46.test.ts (2 tests) 138ms
+   ✓ handles case 0 of module 46
+   ✓ handles case 1 of module 46
+   ✓ handles case 2 of module 46
+   ✓ handles case 3 of module 46
+   ✓ handles case 4 of module 46
+   ✓ handles case 5 of module 46
+ ✓ src/mod5/file47.test.ts (3 tests) 141ms
+   ✓ handles case 0 of module 47
+   ✓ handles case 1 of module 47
+   ✓ handles case 2 of module 47
+   ✓ handles case 3 of module 47
+   ✓ handles case 4 of module 47
+   ✓ handles case 5 of module 47
+ ✓ src/mod6/file48.test.ts (4 tests) 144ms
+   ✓ handles case 0 of module 48
+   ✓ handles case 1 of module 48
+   ✓ handles case 2 of module 48
+   ✓ handles case 3 of module 48
+   ✓ handles case 4 of module 48
+   ✓ handles case 5 of module 48
+ ✓ src/mod0/file49.test.ts (5 tests) 147ms
+   ✓ handles case 0 of module 49
+   ✓ handles case 1 of module 49
+   ✓ handles case 2 of module 49
+   ✓ handles case 3 of module 49
+   ✓ handles case 4 of module 49
+   ✓ handles case 5 of module 49
+ ✓ src/mod1/file50.test.ts (6 tests) 150ms
+   ✓ handles case 0 of module 50
+   ✓ handles case 1 of module 50
+   ✓ handles case 2 of module 50
+   ✓ handles case 3 of module 50
+   ✓ handles case 4 of module 50
+   ✓ handles case 5 of module 50
+ ✓ src/mod2/file51.test.ts (7 tests) 153ms
+   ✓ handles case 0 of module 51
+   ✓ handles case 1 of module 51
+   ✓ handles case 2 of module 51
+   ✓ handles case 3 of module 51
+   ✓ handles case 4 of module 51
+   ✓ handles case 5 of module 51
+ ✓ src/mod3/file52.test.ts (8 tests) 156ms
+   ✓ handles case 0 of module 52
+   ✓ handles case 1 of module 52
+   ✓ handles case 2 of module 52
+   ✓ handles case 3 of module 52
+   ✓ handles case 4 of module 52
+   ✓ handles case 5 of module 52
+ ✓ src/mod4/file53.test.ts (9 tests) 159ms
+   ✓ handles case 0 of module 53
+   ✓ handles case 1 of module 53
+   ✓ handles case 2 of module 53
+   ✓ handles case 3 of module 53
+   ✓ handles case 4 of module 53
+   ✓ handles case 5 of module 53
+ ✓ src/mod5/file54.test.ts (1 tests) 162ms
+   ✓ handles case 0 of module 54
+   ✓ handles case 1 of module 54
+   ✓ handles case 2 of module 54
+   ✓ handles case 3 of module 54
+   ✓ handles case 4 of module 54
+   ✓ handles case 5 of module 54
+ ✓ src/mod6/file55.test.ts (2 tests) 165ms
+   ✓ handles case 0 of module 55
+   ✓ handles case 1 of module 55
+   ✓ handles case 2 of module 55
+   ✓ handles case 3 of module 55
+   ✓ handles case 4 of module 55
+   ✓ handles case 5 of module 55
+ ✓ src/mod0/file56.test.ts (3 tests) 168ms
+   ✓ handles case 0 of module 56
+   ✓ handles case 1 of module 56
+   ✓ handles case 2 of module 56
+   ✓ handles case 3 of module 56
+   ✓ handles case 4 of module 56
+   ✓ handles case 5 of module 56
+ ✓ src/mod1/file57.test.ts (4 tests) 171ms
+   ✓ handles case 0 of module 57
+   ✓ handles case 1 of module 57
+   ✓ handles case 2 of module 57
+   ✓ handles case 3 of module 57
+   ✓ handles case 4 of module 57
+   ✓ handles case 5 of module 57
+ ✓ src/mod2/file58.test.ts (5 tests) 174ms
+   ✓ handles case 0 of module 58
+   ✓ handles case 1 of module 58
+   ✓ handles case 2 of module 58
+   ✓ handles case 3 of module 58
+   ✓ handles case 4 of module 58
+   ✓ handles case 5 of module 58
+ ✓ src/mod3/file59.test.ts (6 tests) 177ms
+   ✓ handles case 0 of module 59
+   ✓ handles case 1 of module 59
+   ✓ handles case 2 of module 59
+   ✓ handles case 3 of module 59
+   ✓ handles case 4 of module 59
+   ✓ handles case 5 of module 59
+
+⎯⎯ Failed Tests 1 ⎯⎯
+ FAIL  src/pay/refund.test.ts > refund > never refunds more than was paid
+AssertionError: expected 120 to be less than or equal to 100
+ ❯ src/pay/refund.test.ts:41:23
+     39|   const r = refund(order, 120)
+     41|   expect(r.amount).toBeLessThanOrEqual(100)
+
+ Test Files  1 failed | 60 passed (61)
+      Tests  1 failed | 363 passed (364)

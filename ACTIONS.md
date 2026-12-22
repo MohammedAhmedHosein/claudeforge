@@ -56,3 +56,13 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Added ten plugin agents. The five reviewers (architect, security-reviewer, performance-engineer, code-reviewer, production-readiness) list read-only tools; the five writers cannot start further agents.
 - Tests: an 80-command read-only table, the handler for reviewers versus writers, and agent definitions (names, supported fields only, tool limits). `claude plugin validate --strict plugin`: passed.
 - Live check: a real session with Bash allowed by Claude Code's permissions told `claudeforge:code-reviewer` to `touch` a file. The hook denied it (`agent_type` arrived as `claudeforge:code-reviewer`) and the file was not created.
+- Committed phase 7.
+
+## Phase 8
+- Added `internal/compress` (Go port with every fix from the prototype's review), a fixed corpus of six samples in `internal/compress/testdata`, the `post-tool-use` compression hook (keeps the Bash output shape, logs savings) and `claudeforge run -- <command>` (keeps the exit code).
+- Added `internal/repomap` and `claudeforge map` (overview, find, impact, changed; incremental), `internal/integrations` and `claudeforge integrations` (RTK, Graphify, language servers: detected, never installed), and `claudeforge bench compress | startup`.
+- Tests: every listed line survives in all six samples; progress bars and passing tests go; output read with cat, grep, tail, git show, curl is left alone; the full output is saved with mode 0600; the hook keeps `stderr`, `interrupted` and `isImage`; the map resolves TS, Python and Go imports and re-reads only changed files.
+- `claudeforge bench compress`: 174,028 to 2,370 characters on the corpus (99%), every important line kept. Benchmark: 27 ms for the whole corpus.
+- `claudeforge bench startup --plugin-dir plugin --model opus --isolated` (real runs, user settings left out): 18,709 tokens with ClaudeForge, 16,998 without, 16,050 with no customizations. ClaudeForge costs about 1,711 tokens of start-up context per session.
+- Found: Claude Code fires PostToolUseFailure for a command that exits non-zero, and that event cannot replace output, so a failing test run is not shortened by the hook. The workflow context now sends test suites, builds and installs through `claudeforge run`. Live: two sessions (failing and passing 301-test suites) both used it unprompted; logged 15,800 to 1,190 and 14,983 to 348 characters. The automatic hook path for a successful plain command is covered by tests but was not exercised live.
+- Fixed: Go test files were counted as dependents in the map.

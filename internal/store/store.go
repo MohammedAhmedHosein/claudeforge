@@ -48,6 +48,19 @@ var Migrations = []string{
 	 CREATE TABLE search_docs (ns TEXT NOT NULL, n INTEGER NOT NULL, id TEXT NOT NULL, description TEXT, kind TEXT, len INTEGER NOT NULL, PRIMARY KEY (ns, n));
 	 CREATE TABLE search_terms (ns TEXT NOT NULL, term TEXT NOT NULL, n INTEGER NOT NULL, tf INTEGER NOT NULL);
 	 CREATE INDEX search_terms_lookup ON search_terms (ns, term);`,
+	// 2: output compression savings, measured in characters
+	`CREATE TABLE compressions (at TEXT NOT NULL, session_id TEXT, command TEXT, before_chars INTEGER NOT NULL, after_chars INTEGER NOT NULL, via TEXT NOT NULL);
+	 CREATE INDEX compressions_at ON compressions (at);`,
+}
+
+// LogCompression records one shortened output.
+func (db *DB) LogCompression(session, command string, before, after int, via string) error {
+	if len(command) > 120 {
+		command = command[:120]
+	}
+	_, err := db.Exec(`INSERT INTO compressions (at, session_id, command, before_chars, after_chars, via) VALUES (strftime('%Y-%m-%dT%H:%M:%SZ','now'), ?, ?, ?, ?, ?)`,
+		session, command, before, after, via)
+	return err
 }
 
 func (db *DB) migrate() error {

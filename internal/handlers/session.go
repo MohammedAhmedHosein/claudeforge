@@ -26,7 +26,7 @@ When installed skills do not cover a task, ` + "`claudeforge catalog search <wor
 
 Done means verified: run the checks that cover the change (` + "`claudeforge gate run`" + ` finds the project's own), report only results that really ran, and mark anything else NOT VERIFIED. A failed or unverified mandatory gate means the work is not production-ready. Never skip tests, silence errors or weaken security controls to pass.
 
-Safety: secrets stay out of code, logs and chat. Deploys, pushes to protected branches, destructive data or infrastructure commands and production settings need the user's explicit approval each time; when the ClaudeForge guard asks or blocks, the same result is not reached another way. ` + "`claudeforge run -- <command>`" + ` runs verbose commands with shortened output; the full output is saved.`
+Safety: secrets stay out of code, logs and chat. Deploys, pushes to protected branches, destructive data or infrastructure commands and production settings need the user's explicit approval each time; when the ClaudeForge guard asks or blocks, the same result is not reached another way. Test suites, builds, installs and log reads go through ` + "`claudeforge run -- <command>`" + `: it keeps every error, warning and summary line, saves the full output, and returns the command's exit code. Long output of successful commands is shortened automatically.`
 
 func init() {
 	hook.Register("session-start", hook.Handler{Name: "workflow", Order: 10, Run: sessionStart})

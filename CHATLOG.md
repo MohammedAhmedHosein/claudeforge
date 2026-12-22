@@ -33,3 +33,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 7: specialized agents
 - Read-only reviewers are enforced by a deterministic hook, because plugin agents ignore their own hooks; verified in a live session where the permission system alone would have allowed the write.
 - Shell parsing became a shared package for the reviewer policy and the safety guard.
+
+## Phase 8: token optimization
+- ClaudeForge's own context cost was measured (about 1,711 tokens per session) and is reported next to the savings; one shortened test run outweighs it.
+- Commands are not rewritten automatically (as RTK does), because rewritten commands would stop matching the user's permission rules; `claudeforge run` is recommended instead.

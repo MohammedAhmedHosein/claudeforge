@@ -27,3 +27,14 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Added `claudeforge backup [create|list|restore <name> --yes]`; restore previews first and saves the current state before restoring.
 - Tests: byte-exact round trip of a realistic settings file; Apply then Revert restores the exact file; Apply twice is idempotent; values the user changed after install survive Revert; malformed settings are refused untouched; tampered backups are detected.
 - Mistake caught: the first phase 4 commit included a failing CLI test, because piping `go test` into `grep` hid its exit code. Fixed the cause (`backup restore <name> --yes` stopped reading flags at the name; added `cli.Parse` for flags anywhere), added `scripts/check.sh` as the gate for every commit, and amended the unpushed commit. `scripts/check.sh`: all passed.
+- Committed phase 4.
+
+## Phase 5
+- Added `.claude-plugin/marketplace.json` (marketplace `claudeforge`) and the plugin in `plugin/`: manifest, README and `hooks/hooks.json` with ten events, all in exec form `claudeforge hook <event>`.
+- Added `internal/hook` (event input, handler registry, merge of answers with Claude Code's precedence: deny > ask > allow; fail-open with logging; critical handlers exit 1) and `internal/handlers` (session-start workflow context, phrased as facts about the user's setup).
+- Added `internal/setup` (install, verify, uninstall through `claude plugin marketplace add/update/remove` and `claude plugin install/update/uninstall`, settings merge, manifest) and the `install`, `uninstall`, `status` and `hook` commands.
+- `claude plugin validate --strict plugin` and `claude plugin validate --strict .`: both passed.
+- Integration test with the real claude CLI (2.1.353) in a throwaway CLAUDE_CONFIG_DIR: install, reinstall (settings unchanged), uninstall (settings.json restored byte for byte). First run failed because `claude plugin uninstall` leaves empty `enabledPlugins` and `extraKnownMarketplaces` keys; the manifest now records keys that did not exist before and uninstall removes them when empty. Passed after the fix.
+- Live check: one `claude -p` session with `--plugin-dir plugin` ran `claudeforge hook session-start` (exit 0) and the model confirmed it saw the ClaudeForge context.
+- Hook latency over 30 runs of `hook pre-tool-use`: median 3.2 ms, p95 12.4 ms. The first run in the live session took 437 ms, which looks like macOS's first-launch check of a new unsigned binary.
+- Added a CI job that installs Claude Code, validates the plugin and runs the integration test (not yet run in CI).

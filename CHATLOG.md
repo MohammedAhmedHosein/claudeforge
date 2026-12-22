@@ -20,3 +20,8 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 4: backup and configuration management
 - Wrote a small order-preserving JSON layer instead of using `encoding/json` maps, so merged settings keep the user's key order and an uninstall restores the file byte for byte.
 - Uninstall removes only the rules ClaudeForge added, never rules the user already had.
+
+## Phase 5: native Claude plugin
+- The plugin holds every Claude-facing piece; the CLI only adds owned permission rules and a manifest.
+- Workflow guidance is a SessionStart context, not a CLAUDE.md edit, so disabling the plugin removes it.
+- Found during testing: Claude Code's own uninstall leaves empty settings keys; ClaudeForge now cleans those it caused.

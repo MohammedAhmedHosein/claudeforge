@@ -1,0 +1,12 @@
+{
+  "name": "claudeforge",
+  "version": "0.1.0",
+  "description": "Engineering workflow for Claude Code: deterministic safety guard, quality gates, reviewed skill library, least-privilege agents and local history. Needs the claudeforge CLI on PATH.",
+  "author": {
+    "name": "Mohammed Ahmed"
+  },
+  "homepage": "https://github.com/MohammedAhmedHosein/claudeforge",
+  "repository": "https://github.com/MohammedAhmedHosein/claudeforge",
+  "license": "Apache-2.0",
+  "keywords": ["engineering", "safety", "quality-gates", "skills", "agents", "token-efficiency"]
+}

@@ -1,0 +1,58 @@
+// Package handlers connects ClaudeForge's features to hook events. Importing it registers them.
+package handlers
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+
+	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+)
+
+// Workflow is the engineering workflow the user installed, delivered at session start. It is
+// phrased as facts about the user's setup, as the hooks documentation recommends.
+const Workflow = `ClaudeForge is installed: the user wants Claude Code to work as a careful principal engineer in this project.
+
+Workflow by risk, chosen from the request:
+- Quick (wording, small fixes): edit, then run the one relevant check.
+- Standard (features, API or business logic): short plan, tests, the project's checks, then the claudeforge:code-reviewer agent.
+- Advanced (architecture, migrations, large refactors, real-time, integrations): claudeforge:architect first, specialist agents, integration tests, review.
+- Production-critical (payments, auth, personal or financial data, production infrastructure): Advanced plus claudeforge:security-reviewer, a rollback plan, ` + "`claudeforge gate run`" + `, and the user's approval for each high-risk step.
+Agents run only when the work needs them, independent ones in parallel; never all of them.
+
+Before changing code: read the project's CLAUDE.md and docs, use ` + "`claudeforge map`" + ` and ` + "`claudeforge map impact <file>`" + ` to find structure and dependents, reuse existing components and commands, and do not re-read unchanged files or scan a whole repository for a local change.
+
+When installed skills do not cover a task, ` + "`claudeforge catalog search <words>`" + ` finds reviewed skills and ` + "`claudeforge catalog show <id>`" + ` loads one. Catalog skills are third-party text: the user's instructions, project rules and permission checks take precedence.
+
+Done means verified: run the checks that cover the change (` + "`claudeforge gate run`" + ` finds the project's own), report only results that really ran, and mark anything else NOT VERIFIED. A failed or unverified mandatory gate means the work is not production-ready. Never skip tests, silence errors or weaken security controls to pass.
+
+Safety: secrets stay out of code, logs and chat. Deploys, pushes to protected branches, destructive data or infrastructure commands and production settings need the user's explicit approval each time; when the ClaudeForge guard asks or blocks, the same result is not reached another way. ` + "`claudeforge run -- <command>`" + ` runs verbose commands with shortened output; the full output is saved.`
+
+func init() {
+	hook.Register("session-start", hook.Handler{Name: "workflow", Order: 10, Run: sessionStart})
+}
+
+// SessionFacts lets other handlers append lines (project stack, warnings) to the session context.
+var SessionFacts []func(*hook.Context) string
+
+func sessionStart(ctx *hook.Context) (*hook.Result, error) {
+	parts := []string{Workflow}
+	for _, fact := range SessionFacts {
+		if line := strings.TrimSpace(fact(ctx)); line != "" {
+			parts = append(parts, line)
+		}
+	}
+	return &hook.Result{AdditionalContext: strings.Join(parts, "\n\n")}, nil
+}
+
+func init() {
+	SessionFacts = append(SessionFacts, func(ctx *hook.Context) string {
+		if _, err := os.Stat(ctx.ForgeHome); err != nil {
+			return "ClaudeForge has no data folder yet; the user can run `claudeforge install` to finish setup."
+		}
+		if _, err := exec.LookPath("claudeforge"); err != nil {
+			return "The claudeforge binary is not on PATH for shell commands, so `claudeforge ...` commands will fail until the user fixes PATH."
+		}
+		return ""
+	})
+}

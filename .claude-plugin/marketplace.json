@@ -1,0 +1,14 @@
+{
+  "name": "claudeforge",
+  "description": "ClaudeForge: safety guards, quality gates, skill discovery, specialized agents and token-saving output handling for Claude Code.",
+  "owner": {
+    "name": "Mohammed Ahmed"
+  },
+  "plugins": [
+    {
+      "name": "claudeforge",
+      "source": "./plugin",
+      "description": "Engineering workflow for Claude Code: deterministic safety guard, quality gates, reviewed skill library, least-privilege agents and local history."
+    }
+  ]
+}

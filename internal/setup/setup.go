@@ -1,0 +1,366 @@
+// Package setup installs, verifies and removes ClaudeForge's Claude Code integration.
+package setup
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/MohammedAhmedHosein/claudeforge/internal/backup"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+)
+
+const (
+	// Marketplace and Plugin are the names in .claude-plugin/marketplace.json and plugin.json.
+	Marketplace = "claudeforge"
+	Plugin      = "claudeforge"
+	// DefaultSource is the GitHub repository that hosts the marketplace.
+	DefaultSource = "MohammedAhmedHosein/claudeforge"
+)
+
+// PluginID is what `claude plugin install` takes.
+var PluginID = Plugin + "@" + Marketplace
+
+// Options control an install or uninstall.
+type Options struct {
+	ClaudeDir, ForgeHome string
+	Source               string  // marketplace source: GitHub repo, URL or local path
+	ListingBudget        float64 // skillListingBudgetFraction to set; 0 leaves it alone
+	Claude               string  // path of the claude binary; default from PATH
+	Out                  io.Writer
+	Env                  []string // environment for claude commands
+}
+
+// Manifest records what an install changed.
+type Manifest struct {
+	Version   string           `json:"version"`
+	Installed time.Time        `json:"installed"`
+	Source    string           `json:"source"`
+	Settings  *settings.Change `json:"settings"`
+	Backup    string           `json:"backup"`
+	// CreatedKeys are settings keys that did not exist before the first install and that
+	// `claude plugin` adds (enabledPlugins, extraKnownMarketplaces); uninstall removes them when empty.
+	CreatedKeys []string `json:"createdKeys,omitempty"`
+}
+
+// pluginKeys are the settings keys Claude Code itself writes when a marketplace or plugin is added.
+var pluginKeys = []string{"enabledPlugins", "extraKnownMarketplaces"}
+
+func (o *Options) say(format string, args ...any) {
+	if o.Out != nil {
+		fmt.Fprintf(o.Out, format+"\n", args...)
+	}
+}
+
+// ManifestPath is where the manifest lives.
+func ManifestPath(forgeHome string) string { return filepath.Join(forgeHome, "manifest.json") }
+
+// LoadManifest returns the last install's manifest, or nil.
+func LoadManifest(forgeHome string) (*Manifest, error) {
+	data, err := os.ReadFile(ManifestPath(forgeHome))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("the install manifest is damaged: %v", err)
+	}
+	return &m, nil
+}
+
+func (o *Options) claude(args ...string) ([]byte, error) {
+	bin := o.Claude
+	if bin == "" {
+		bin = "claude"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = append(os.Environ(), o.Env...)
+	cmd.Env = append(cmd.Env, "CLAUDE_CONFIG_DIR="+o.ClaudeDir)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return out, fmt.Errorf("claude %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()+" "+string(out)))
+	}
+	return out, nil
+}
+
+// lastJSON returns the last line of output that parses as JSON (claude prints progress before it).
+func lastJSON(out []byte, v any) error {
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	text := strings.TrimSpace(string(out))
+	if json.Unmarshal([]byte(text), v) == nil {
+		return nil
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if json.Unmarshal([]byte(lines[i]), v) == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("no JSON in claude's output: %.200s", text)
+}
+
+// PluginStatus is the installed plugin as `claude plugin list --json` reports it.
+type PluginStatus struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Enabled bool   `json:"enabled"`
+	Scope   string `json:"scope"`
+	Path    string `json:"installPath"`
+}
+
+// Status returns the plugin's state, or nil when it is not installed.
+func (o *Options) Status() (*PluginStatus, error) {
+	out, err := o.claude("plugin", "list", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var list []PluginStatus
+	if err := lastJSON(out, &list); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].ID == PluginID {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func (o *Options) hasMarketplace() (bool, error) {
+	out, err := o.claude("plugin", "marketplace", "list", "--json")
+	if err != nil {
+		return false, err
+	}
+	var list []struct {
+		Name string `json:"name"`
+	}
+	if err := lastJSON(out, &list); err != nil {
+		return false, err
+	}
+	for _, m := range list {
+		if m.Name == Marketplace {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Install backs up, adds the marketplace and plugin, merges settings and writes the manifest.
+// Running it again updates everything in place.
+func Install(o Options) (*Manifest, error) {
+	if o.Source == "" {
+		o.Source = DefaultSource
+	}
+	if path, err := filepath.Abs(o.Source); err == nil {
+		if _, statErr := os.Stat(filepath.Join(path, ".claude-plugin", "marketplace.json")); statErr == nil {
+			o.Source = path
+		}
+	}
+	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
+	doc, err := settings.Load(settingsPath)
+	if err != nil {
+		return nil, err
+	}
+	prev, err := LoadManifest(o.ForgeHome)
+	if err != nil {
+		return nil, err
+	}
+	var created []string
+	if prev != nil {
+		created = prev.CreatedKeys
+	} else {
+		for _, key := range pluginKeys {
+			if _, ok := doc.Get(key); !ok {
+				created = append(created, key)
+			}
+		}
+	}
+	saved, err := backup.Create(filepath.Join(o.ForgeHome, "backups"), "before-install", backup.Defaults(o.ClaudeDir, o.ForgeHome))
+	if err != nil {
+		return nil, fmt.Errorf("backup failed, nothing was changed: %v", err)
+	}
+	o.say("Backed up the current configuration to %s", saved.Path)
+
+	present, err := o.hasMarketplace()
+	if err != nil {
+		return nil, err
+	}
+	if present {
+		if _, err := o.claude("plugin", "marketplace", "update", Marketplace); err != nil {
+			return nil, err
+		}
+		o.say("Updated the %s marketplace", Marketplace)
+	} else {
+		if _, err := o.claude("plugin", "marketplace", "add", o.Source, "--json"); err != nil {
+			return nil, err
+		}
+		o.say("Added the %s marketplace from %s", Marketplace, o.Source)
+	}
+	status, err := o.Status()
+	if err != nil {
+		return nil, err
+	}
+	if status == nil {
+		if _, err := o.claude("plugin", "install", PluginID, "--scope", "user", "--json"); err != nil {
+			return nil, err
+		}
+		o.say("Installed the %s plugin", PluginID)
+	} else {
+		if _, err := o.claude("plugin", "update", PluginID); err != nil {
+			return nil, err
+		}
+		if !status.Enabled {
+			if _, err := o.claude("plugin", "enable", PluginID); err != nil {
+				return nil, err
+			}
+		}
+		o.say("Updated the %s plugin", PluginID)
+	}
+
+	want := Rules()
+	if o.ListingBudget > 0 {
+		want.Values = map[string]ojson.Value{"skillListingBudgetFraction": json.Number(fmt.Sprint(o.ListingBudget))}
+	}
+	var prevChange *settings.Change
+	if prev != nil {
+		prevChange = prev.Settings
+	}
+	doc, err = settings.Load(settingsPath) // claude plugin commands rewrite settings.json, so read it again
+	if err != nil {
+		return nil, err
+	}
+	change, err := settings.Apply(doc, want, prevChange)
+	if err != nil {
+		return nil, err
+	}
+	if err := settings.Save(settingsPath, doc); err != nil {
+		return nil, err
+	}
+	manifest := &Manifest{Version: version.Version, Installed: time.Now().UTC(), Source: o.Source, Settings: change, Backup: saved.Path, CreatedKeys: created}
+	data, _ := json.MarshalIndent(manifest, "", "  ")
+	if err := fsutil.WriteAtomic(ManifestPath(o.ForgeHome), data, 0o600); err != nil {
+		return nil, err
+	}
+	o.say("Merged %d permission rules into %s", count(change), settingsPath)
+	return manifest, nil
+}
+
+// Verify returns problems with the installation; empty means healthy.
+func Verify(o Options) []string {
+	var problems []string
+	manifest, err := LoadManifest(o.ForgeHome)
+	if err != nil {
+		problems = append(problems, err.Error())
+	} else if manifest == nil {
+		return []string{"not installed (run `claudeforge install`)"}
+	}
+	status, err := o.Status()
+	switch {
+	case err != nil:
+		problems = append(problems, err.Error())
+	case status == nil:
+		problems = append(problems, "the plugin "+PluginID+" is not installed")
+	case !status.Enabled:
+		problems = append(problems, "the plugin "+PluginID+" is disabled")
+	}
+	doc, err := settings.Load(filepath.Join(o.ClaudeDir, "settings.json"))
+	if err != nil {
+		return append(problems, err.Error())
+	}
+	if v, ok := doc.Get("disableAllHooks"); ok && v == true {
+		problems = append(problems, "disableAllHooks is on in settings.json, so no ClaudeForge hook runs")
+	}
+	if _, err := exec.LookPath("claudeforge"); err != nil {
+		problems = append(problems, "claudeforge is not on PATH, so the plugin's hooks cannot start")
+	}
+	return problems
+}
+
+// Uninstall backs up, reverts the settings merge, removes the plugin and marketplace and the manifest.
+// purge also deletes ClaudeForge's data (history, catalog, saved outputs); backups are kept.
+func Uninstall(o Options, purge bool) error {
+	manifest, err := LoadManifest(o.ForgeHome)
+	if err != nil {
+		return err
+	}
+	saved, err := backup.Create(filepath.Join(o.ForgeHome, "backups"), "before-uninstall", backup.Defaults(o.ClaudeDir, o.ForgeHome))
+	if err != nil {
+		return fmt.Errorf("backup failed, nothing was changed: %v", err)
+	}
+	o.say("Backed up the current configuration to %s", saved.Path)
+	if status, err := o.Status(); err == nil && status != nil {
+		if _, err := o.claude("plugin", "uninstall", PluginID, "--scope", "user", "--json"); err != nil {
+			return err
+		}
+		o.say("Removed the %s plugin", PluginID)
+	}
+	if present, err := o.hasMarketplace(); err == nil && present {
+		if _, err := o.claude("plugin", "marketplace", "remove", Marketplace); err != nil {
+			return err
+		}
+		o.say("Removed the %s marketplace", Marketplace)
+	}
+	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
+	if manifest != nil && manifest.Settings != nil {
+		doc, err := settings.Load(settingsPath)
+		if err != nil {
+			return err
+		}
+		if err := settings.Revert(doc, manifest.Settings); err != nil {
+			return err
+		}
+		for _, key := range manifest.CreatedKeys {
+			if v, ok := doc.Get(key); ok {
+				if obj, isObj := v.(*ojson.Object); isObj && obj.Len() == 0 {
+					doc.Delete(key)
+				}
+			}
+		}
+		if err := settings.Save(settingsPath, doc); err != nil {
+			return err
+		}
+		o.say("Removed ClaudeForge's permission rules from %s", settingsPath)
+	}
+	os.Remove(ManifestPath(o.ForgeHome))
+	if purge {
+		entries, _ := os.ReadDir(o.ForgeHome)
+		for _, e := range entries {
+			if e.Name() != "backups" {
+				os.RemoveAll(filepath.Join(o.ForgeHome, e.Name()))
+			}
+		}
+		o.say("Deleted ClaudeForge's data in %s (backups kept)", o.ForgeHome)
+	}
+	return nil
+}
+
+func count(c *settings.Change) int {
+	n := 0
+	for _, rules := range c.Permissions {
+		n += len(rules)
+	}
+	return n
+}
+
+// Defaults fills directories from the environment.
+func Defaults(getenv env.Getenv) Options {
+	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv)}
+}

@@ -37,3 +37,23 @@ jobs:
       - name: Cross-compile every release target
         if: runner.os == 'Linux'
         run: make cross
+
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate the plugin and the marketplace
+        run: claude plugin validate --strict plugin && claude plugin validate --strict .
+      - name: Install and uninstall with the real claude CLI
+        run: |
+          go build -o bin/claudeforge ./cmd/claudeforge
+          PATH="$PWD/bin:$PATH" go test -tags integration -count=1 ./internal/setup/

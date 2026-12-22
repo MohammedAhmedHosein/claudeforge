@@ -1,0 +1,93 @@
+package update
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+func release(t *testing.T, tamper bool) Source {
+	dir := filepath.Join(t.TempDir(), "v9.9.9")
+	os.MkdirAll(dir, 0o755)
+	name := ArchiveName("v9.9.9", runtime.GOOS, runtime.GOARCH)
+	var buf bytes.Buffer
+	if runtime.GOOS == "windows" {
+		z := zip.NewWriter(&buf)
+		w, _ := z.Create("claudeforge.exe")
+		w.Write([]byte("new binary"))
+		z.Close()
+	} else {
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		for _, f := range []struct{ name, body string }{{"../evil", "x"}, {"README.md", "docs"}, {"claudeforge", "new binary"}} {
+			tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body)), Typeflag: tar.TypeReg})
+			tw.Write([]byte(f.body))
+		}
+		tw.Close()
+		gz.Close()
+	}
+	os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o644)
+	sum := sha256.Sum256(buf.Bytes())
+	if tamper {
+		sum[0] ^= 1
+	}
+	os.WriteFile(filepath.Join(dir, "checksums.txt"), []byte(hex.EncodeToString(sum[:])+"  "+name+"\n"), 0o644)
+	os.WriteFile(filepath.Join(filepath.Dir(dir), "latest.json"), []byte(`{"tag_name": "v9.9.9"}`), 0o644)
+	server := httptest.NewServer(http.FileServer(http.Dir(filepath.Dir(dir))))
+	t.Cleanup(server.Close)
+	return Source{API: server.URL + "/latest.json", Base: server.URL}
+}
+
+func TestFetchReplaceAndRollback(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/false"); err != nil && runtime.GOOS != "windows" {
+		t.Skip()
+	}
+	s := release(t, false)
+	ctx := context.Background()
+	tag, err := Latest(ctx, s)
+	if err != nil || tag != "v9.9.9" {
+		t.Fatalf("latest: %q %v", tag, err)
+	}
+	binary, _, err := Fetch(ctx, s, tag, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "claudeforge")
+	os.WriteFile(target, []byte("old binary"), 0o755)
+	if err := Replace(target, binary); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) string { b, _ := os.ReadFile(p); return string(b) }
+	if read(target) != "new binary" || read(Previous(target)) != "old binary" {
+		t.Fatalf("replace: %q %q", read(target), read(Previous(target)))
+	}
+	if err := Rollback(target); err != nil || read(target) != "old binary" || read(Previous(target)) != "new binary" {
+		t.Fatalf("rollback: %v %q", err, read(target))
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(binary), "..", "evil")); err == nil {
+		t.Fatal("a path outside the folder was written")
+	}
+}
+
+func TestTamperedArchiveAndBadTagAreRefused(t *testing.T) {
+	s := release(t, true)
+	if _, _, err := Fetch(context.Background(), s, "v9.9.9", t.TempDir()); err == nil {
+		t.Fatal("tampered archive accepted")
+	}
+	if _, _, err := Fetch(context.Background(), s, "latest;rm -rf", t.TempDir()); err == nil {
+		t.Fatal("bad tag accepted")
+	}
+	if err := Rollback(filepath.Join(t.TempDir(), "claudeforge")); err == nil {
+		t.Fatal("rollback without a previous version succeeded")
+	}
+}

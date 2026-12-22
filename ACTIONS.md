@@ -99,3 +99,9 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - The old recursive-flag check (from the prototype) treated any flag containing "r", such as `--force`, as recursive; replaced by real flag parsing.
 - Tests: eight PowerShell guard cases. `make cross` built all six targets; `go vet` and test-binary compilation passed for linux/amd64 and windows/amd64. Running the suite on Linux and Windows is not verified locally (no Docker daemon or Windows machine; CI blocked by the billing lock).
 - Wrote `docs/platforms.md`.
+- Committed and pushed phase 12.
+
+## Phase 13
+- Added `internal/update`: latest-release lookup, download of the platform archive and `checksums.txt`, SHA-256 verification, cosign signature verification when cosign is installed, extraction of only the claudeforge binary, replacement that keeps the previous binary, and rollback (a swap, so running it again returns to the newer one).
+- Added `claudeforge update [--check] [--version vX] [--no-setup]` (refreshes the plugin with `claudeforge install` afterwards) and `claudeforge rollback`.
+- Tests on a fake release served locally: lookup, fetch, replace, rollback, a tampered archive refused, a malformed tag refused, an archive entry pointing outside the folder ignored, rollback without a kept binary refused. Pass. The cosign branch is not tested locally (cosign is not installed).

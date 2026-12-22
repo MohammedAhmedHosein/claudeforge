@@ -3,7 +3,7 @@
 Status of the 0.1 development phases. Each phase ends with tests and a commit.
 
 - [x] 1. Requirements and architecture
-- [ ] 2. Repository foundation
+- [x] 2. Repository foundation
 - [ ] 3. CLI and installer
 - [ ] 4. Backup and configuration management
 - [ ] 5. Native Claude plugin

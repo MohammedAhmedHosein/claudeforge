@@ -45,3 +45,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 10: chat history and action recorder
 - Token numbers come from Claude Code's own local transcripts rather than estimates; checked against the usage Claude Code reports.
 - The user asked for a professional README, the repository's About section, a release with packages, and an improved GitHub profile, touching public repositories only.
+
+## Phase 11: analytics and terminal interface
+- Savings are reported in measured characters, with token figures labelled as estimates; transcript token totals are exact.
+- CI on GitHub is blocked by an account billing lock, which only the account owner can resolve.

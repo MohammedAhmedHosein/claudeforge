@@ -85,3 +85,10 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Tests: usage counted once per message across repeated transcript lines; metadata mode stores no text; full mode redacts a token and a password before storage and finds text by search; targets are first lines with redacted connection strings and host-only URLs; retention and delete; nothing recorded while history is off.
 - Live check: indexed a real one-request session transcript and compared it with the usage Claude Code reported for that request: input 2, output 4, cache read 9,623, cache write 7,418, identical. The test transcript was deleted afterwards.
 - The user created the public GitHub repository and pushed phases 1 to 8; development continues on it with normal pushes, no history rewrites.
+- Committed and pushed phase 10.
+
+## Phase 11
+- Added `internal/analytics` (sessions, prompts, tool calls, transcript token totals, cache hit rate, guard decisions, output savings in characters, tools, agents, skills, gate status), `claudeforge stats [--days N]`, and a Bubble Tea dashboard (`claudeforge ui`, also the default with no command) with Overview, Sessions, Guard, Gates and catalog search tabs. Without a terminal, `ui` prints the stats report.
+- Tests: the report on recorded fixtures (cache hit 90%, savings, guard decisions, skills, empty future window) and the dashboard model (tabs, search, quit) without a terminal. Pass.
+- Hook latency after linking the dashboard libraries: pre-tool-use median 4.1 ms (p95 4.8), post-tool-use median 10.9 ms (p95 14.9).
+- GitHub Actions did not start any job on the pushed commits: GitHub reports the account is locked due to a billing issue. CI results are therefore not available yet.

@@ -20,3 +20,10 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Tests: `install/install_test.go` serves a fake release over HTTP and checks a good install, a tampered archive (refused, nothing installed), a malformed tag, and that the previous binary is kept. Ran locally: pass.
 - `install.ps1` is exercised by `.github/scripts/test-install-ps1.ps1` on the Windows CI runner. Not run locally (no PowerShell on the development Mac).
 - Added copyright notice (LICENSE appendix line, NOTICE, README) at the user's request.
+- Committed phase 3.
+
+## Phase 4
+- Added `internal/ojson` (order-preserving JSON with Claude Code's two-space format), `internal/settings` (Apply and Revert of owned permission rules and top-level values, recorded as a Change), `internal/backup` (timestamped, SHA-256-checksummed backups that also record absent files) and `internal/fsutil` (atomic writes keeping file mode).
+- Added `claudeforge backup [create|list|restore <name> --yes]`; restore previews first and saves the current state before restoring.
+- Tests: byte-exact round trip of a realistic settings file; Apply then Revert restores the exact file; Apply twice is idempotent; values the user changed after install survive Revert; malformed settings are refused untouched; tampered backups are detected.
+- Mistake caught: the first phase 4 commit included a failing CLI test, because piping `go test` into `grep` hid its exit code. Fixed the cause (`backup restore <name> --yes` stopped reading flags at the name; added `cli.Parse` for flags anywhere), added `scripts/check.sh` as the gate for every commit, and amended the unpushed commit. `scripts/check.sh`: all passed.

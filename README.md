@@ -6,4 +6,4 @@ Status: in development (0.1). See [ROADMAP.md](ROADMAP.md) and [docs/architectur
 
 ## License
 
-Copyright 2026 Mohammed Ahmed. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).
+Copyright 2026 Mohammed Ahmed Hosein. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).

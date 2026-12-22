@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -88,6 +89,26 @@ func usage(w io.Writer) {
 		fmt.Fprintf(w, "  %-12s %s\n", name, commands[name].Summary)
 	}
 	fmt.Fprintln(w, "\nRun `claudeforge <command> -h` for a command's options.")
+}
+
+// Parse parses flags that may appear before, between or after positional arguments,
+// and returns the positional ones.
+func Parse(flags *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			return nil, err
+		}
+		args = flags.Args()
+		if len(args) == 0 {
+			return positional, nil
+		}
+		if args[0] == "--" {
+			return append(positional, args[1:]...), nil
+		}
+		positional = append(positional, args[0])
+		args = args[1:]
+	}
 }
 
 // Fail prints an error in the standard form and returns ExitFailure.

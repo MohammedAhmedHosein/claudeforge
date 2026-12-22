@@ -5,7 +5,7 @@ Status of the 0.1 development phases. Each phase ends with tests and a commit.
 - [x] 1. Requirements and architecture
 - [x] 2. Repository foundation
 - [x] 3. CLI and installer
-- [ ] 4. Backup and configuration management
+- [x] 4. Backup and configuration management
 - [ ] 5. Native Claude plugin
 - [ ] 6. Skill discovery
 - [ ] 7. Specialized agents

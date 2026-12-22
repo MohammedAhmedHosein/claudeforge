@@ -16,3 +16,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 - The installers take only the one-line convenience from the reference project; they verify before running anything and can be read before use.
 - Minimum Claude Code version set to 2.1.300 for the hook features used; development used 2.1.353.
 - The user asked for the copyright to be in their name: added to LICENSE, NOTICE and README.
+
+## Phase 4: backup and configuration management
+- Wrote a small order-preserving JSON layer instead of using `encoding/json` maps, so merged settings keep the user's key order and an uninstall restores the file byte for byte.
+- Uninstall removes only the rules ClaudeForge added, never rules the user already had.

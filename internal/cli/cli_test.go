@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"flag"
 	"strings"
 	"testing"
 )
@@ -35,5 +36,14 @@ func TestHelpListsRegisteredCommands(t *testing.T) {
 	}
 	if code, _, _ := run("zz-test"); code != 7 {
 		t.Fatalf("command did not run, got %d", code)
+	}
+}
+
+func TestParseAcceptsFlagsAnywhere(t *testing.T) {
+	flags := flag.NewFlagSet("t", flag.ContinueOnError)
+	yes := flags.Bool("yes", false, "")
+	got, err := Parse(flags, []string{"restore", "name", "--yes", "--", "-literal"})
+	if err != nil || !*yes || len(got) != 3 || got[1] != "name" || got[2] != "-literal" {
+		t.Fatalf("got %v %v %v", got, *yes, err)
 	}
 }

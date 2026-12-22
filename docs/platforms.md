@@ -8,7 +8,7 @@ ClaudeForge is one static binary per platform (no CGO): macOS, Linux and Windows
 | Binary | `~/.local/bin/claudeforge` | `%LOCALAPPDATA%\Programs\claudeforge\bin\claudeforge.exe`, added to the user PATH |
 | ClaudeForge data | `~/.claudeforge` | `%USERPROFILE%\.claudeforge` |
 | Claude Code config | `$CLAUDE_CONFIG_DIR` or `~/.claude` | same, under `%USERPROFILE%` |
-| Hooks | exec form `claudeforge hook <event>`, no shell | the same; Windows resolves `claudeforge.exe` on PATH |
+| Hooks | the plugin's launcher `bin/claudeforge` (POSIX sh) starts `claudeforge hook <event>` | the same launcher, run by Claude Code through Git Bash; it finds `claudeforge.exe` on PATH or in the installer's folder |
 | Gate commands | run with `sh -c` | run with `cmd /C` |
 
 ## Guard on Windows
@@ -21,4 +21,5 @@ Reviewer agents on Windows may run a short list of read-only PowerShell commands
 
 - All six targets compile (`make cross`), and `go vet` plus the test binaries compile for Linux and Windows.
 - The full test suite runs on macOS (arm64) in development.
-- The CI matrix (`.github/workflows/ci.yml`) runs the suite on Ubuntu, macOS and Windows and tests `install.ps1`. Until those runs pass, Linux and Windows behaviour at run time is not verified.
+- `install.ps1` was run under PowerShell 7.7.1 for macOS (2026-12-22) against a local fake release: it parses without errors, installs and keeps the previous version, refuses a tampered checksum, prefers checksums pinned in the plugin, refuses plain HTTP to remote hosts and URLs containing `@`, and prints the logo and icons. Not covered by that run: Windows PowerShell 5.1, the Windows console, setting the user PATH, and the plugin launcher under Git Bash.
+- The CI matrix (`.github/workflows/ci.yml`) runs the suite on Ubuntu, macOS and Windows and tests `install.ps1`. GitHub Actions is unavailable for this repository at the moment, so Linux and Windows behaviour at run time is not verified by CI.

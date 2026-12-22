@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func key(s string) tea.KeyMsg {
@@ -224,5 +225,12 @@ func TestTicksWaitForARunningLoad(t *testing.T) {
 	m, _ = m.Update(dataMsg{sample(), false})
 	if m.(Model).loading {
 		t.Fatal("a finished load must clear the flag")
+	}
+}
+
+func TestCardsKeepOneLinePerRow(t *testing.T) {
+	c := card(30, "📉", "Output saved", "92%", "412.0k → 31.8k chars in 58 outputs, a long note", emerald)
+	if h := lipgloss.Height(c); h != 5 {
+		t.Fatalf("a long note wrapped: the card is %d lines high:\n%s", h, c)
 	}
 }

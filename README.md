@@ -1,150 +1,277 @@
 <div align="center">
 
-# ClaudeForge
+# ⚒️ ClaudeForge
 
-**A safety guard, quality gates and a reviewed skill library for Claude Code, in one command.**
+### Make Claude Code a careful engineer: a safety guard, quality gates and the right skill for every prompt.
 
+[![Release](https://img.shields.io/github/v/release/MohammedAhmedHosein/claudeforge?sort=semver&color=10B981&label=release)](https://github.com/MohammedAhmedHosein/claudeforge/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Release](https://img.shields.io/github/v/release/MohammedAhmedHosein/claudeforge?include_prereleases&sort=semver)](https://github.com/MohammedAhmedHosein/claudeforge/releases)
-![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-555)
+[![Go](https://img.shields.io/badge/Go-single%20binary-00ADD8?logo=go&logoColor=white)](go.mod)
+![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-555)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](plugin)
 
-[Install](#install) · [What you get](#what-you-get) · [How it works](#how-it-works) · [Measured results](#measured-results) · [Commands](#commands) · [Docs](docs)
+[🚀 Install](#-install-in-one-line) · [✨ Features](#-what-you-get) · [🧭 Daily use](#-everyday-commands) · [🧠 How it works](#-how-it-works) · [📊 Results](#-measured-results) · [❓ FAQ](#-faq)
+
+<img src="docs/images/dashboard-overview.png" alt="The ClaudeForge dashboard: sessions, tool calls, guard blocks, output saved, activity charts, tokens, tools, projects and health" width="860">
 
 </div>
 
-ClaudeForge turns a stock Claude Code installation into a careful engineering environment for every project. It stops the dangerous commands an agent can write by mistake, makes "done" mean "verified", keeps reviewer agents read-only, finds the right skill among thousands without loading them into context, and shortens noisy command output while keeping every error.
+## 💡 In one minute
 
-It is a native Claude Code plugin plus one small Go binary. It uses your existing Claude Code login, keeps all data on your machine, and is fully reversible.
+Claude Code is powerful, and sometimes too eager. ClaudeForge adds the habits of a careful senior engineer:
 
-## Install
+| | |
+|---|---|
+| 🛡️ **Stops mistakes before they run** | Force-pushing `main`, wiping a folder, leaking `.env`, deploying to production without asking |
+| ✅ **"Done" means verified** | Runs your project's own build, lint and tests, and says plainly what was **not** checked |
+| 🧠 **Picks the right skill** | Searches about 3,600 reviewed skills for every prompt and suggests the best two or three, without filling Claude's context |
+| 📉 **Saves tokens** | Shortens noisy test and build output to the lines that matter, keeping every error |
+| 🔒 **Stays on your computer** | No account, no telemetry, nothing uploaded. Every change is backed up and can be undone |
 
-**As a Claude Code plugin, in one line** (hooks, agents, skills, guard and gates)
+## 🚀 Install in one line
+
+Pick one. Both take about a minute.
+
+<table>
+<tr><th>🧩 As a Claude Code plugin</th><th>⚡ Full install (recommended)</th></tr>
+<tr><td valign="top">
 
 ```sh
-claude plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge
+claude plugin install claudeforge \
+  --marketplace MohammedAhmedHosein/claudeforge
 ```
 
-Or from inside Claude Code: `/plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge`. On the first session start the plugin downloads the `claudeforge` program that matches it into `~/.claudeforge/bin`, verified against the release checksums, and changes nothing else. For the terminal command, the status line and the extra permission rules, use the full install below.
+Or inside Claude Code:
+`/plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge`
 
-**Full install, macOS and Linux**
+You get the guard, quality gates, agents and skills. On the first session the plugin downloads its helper program and checks it against checksums stored in the plugin.
 
+</td><td valign="top">
+
+**macOS and Linux**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh
 ```
 
-**Full install, Windows (PowerShell)**
-
+**Windows (PowerShell)**
 ```powershell
 irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
 ```
 
-The installer downloads one release archive, checks its SHA-256 against `checksums.txt` (and its signature when [cosign](https://github.com/sigstore/cosign) is installed) and refuses to continue on a mismatch. In a terminal it then opens the guided setup: tick what to add (permission rules, status line, spinner words and tips, the reviewed skill catalog from [agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills), history mode) and watch each step. It backs up your Claude Code configuration first and installs the plugin through the official `claude plugin` commands. In scripts and CI it installs the recommended set without asking. Prefer to read it first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
+Adds the `claudeforge` command, the dashboard, the status line and the guided setup.
 
-Then start working:
+</td></tr>
+</table>
 
-```sh
-claudeforge                          # start Claude Code with ClaudeForge in this folder
-claudeforge ~/my-project             # ...or in a project folder
-claudeforge --resume                 # resume a conversation (any claude flag passes through)
-claudeforge ui                       # live dashboard: activity, sessions to resume, guard, gates, skill search
-claudeforge setup                    # change what ClaudeForge adds, in a guided screen
-claudeforge catalog update --apply   # optional: download and review the pinned skill catalog
-claudeforge doctor                   # check everything
-```
+The full installer verifies its download, then opens the **guided setup**: tick what you want and watch each step.
 
-ClaudeForge is a plugin, so plain `claude` sessions get it too; `claudeforge` is simply the front door, with a banner showing the project, branch, guard, catalog and history state. Inside Claude Code, the full install adds a ClaudeForge status line (project, branch, guard decisions this session, last quality gate, model, lines changed), forge-themed spinner words and ClaudeForge tips, but only where you have none of your own; `--no-statusline` and `--no-spinner` skip them, and uninstall removes them.
+<p align="center">
+  <img src="docs/images/installer.png" alt="The installer: system, release, download, verified checksum, installed" width="49%">
+  <img src="docs/images/setup.png" alt="Guided setup: choose permission rules, status line, spinner, skill catalog and history mode" width="49%">
+</p>
 
-Requirements: [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog. From source: `go install github.com/MohammedAhmedHosein/claudeforge/cmd/claudeforge@latest && claudeforge install --source <path-to-clone>`.
+> **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog.
+> Prefer to read installers first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
 
-## What you get
-
-| | |
-|---|---|
-| 🛡️ **Safety guard** | A deterministic `PreToolUse` hook. It **blocks** what an agent should never do (wiping a home folder, force-pushing `main`, sending `.env` over the network, starting an agent with permissions off) and **asks first** before deploys, destructive SQL, migrations and infrastructure changes on 40+ tools: Railway, Vercel, Wrangler, Terraform, kubectl, AWS, GCP, Azure, Prisma, Docker, gh, npm and more. It understands wrappers (`sudo -u`, `npx`, `uv run`, `railway run`), heredocs, `$(...)`, `ssh` and `docker exec`, and PowerShell. |
-| ✅ **Quality gates** | `claudeforge gate run` finds the project's own build, type, lint and test commands (Node, Maven, Gradle, Python, Go, Rust, .NET, Make), runs them and judges twelve gates as PASS, FAIL, NOT VERIFIED or NOT APPLICABLE. Results are tied to the code, so any edit invalidates them. Claude cannot claim "production-ready" without a passing gate. |
-| 🤖 **Least-privilege agents** | Ten agents: architect, frontend, backend, database, security reviewer, QA, performance, DevOps, code reviewer and production readiness. The five reviewers are read-only, **enforced by the hook**, not by a prompt. |
-| 🧠 **Skill discovery** | The [agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills) catalog (3,882 skills) is fetched at a pinned release, statically reviewed (nothing is executed), and searched locally. Risky or unclassified skills are quarantined. At most three confident suggestions are added to a prompt, so the catalog never fills your context. |
-| 📉 **Token savings** | Long test, build and log output is shortened to its errors, warnings and summaries; the full output is saved locally. A dependency map (`claudeforge map impact <file>`) and language-server detection replace whole-repository reads. |
-| 🗂️ **Local history and analytics** | Sessions, tool actions, guard decisions, agents and exact token counts from Claude Code's own transcripts, in a local SQLite file. Metadata only by default; redacted full text only if you opt in. `claudeforge stats` and an interactive dashboard. |
-| 🔁 **Safe by construction** | Every change is backed up and recorded. `claudeforge uninstall` restores your `settings.json` byte for byte. Self-update verifies checksums and keeps the previous binary for `claudeforge rollback`. |
-
-## How it works
-
-```mermaid
-flowchart LR
-  subgraph CC[Claude Code]
-    E[Hook events] -->|JSON on stdin| B
-    P[Plugin: agents and skills]
-  end
-  B[claudeforge binary] --> G[Guard]
-  B --> C[Output compression]
-  B --> Q[Quality gates]
-  B --> K[Catalog search]
-  B --> R[Recorder]
-  R --> D[(SQLite in ~/.claudeforge)]
-  K --> D
-  Q --> D
-  U[You in a terminal] -->|install, gate, stats, ui| B
-```
-
-- **The plugin** holds everything Claude sees: hooks, agents, skills and a short workflow (delivered at session start, so your `CLAUDE.md` is never edited).
-- **The binary** answers hooks in a few milliseconds (median 4 ms before a tool call, 11 ms after one) and is the CLI you use directly.
-- **Hooks fail open, visibly:** a bug in ClaudeForge never stops your session; it is logged and reported, and the permission rules remain as a second layer.
-
-Read more in [docs/architecture.md](docs/architecture.md) and the [architecture decision records](docs/adr).
-
-## Measured results
-
-Every number here comes from a real run during development; nothing is estimated unless it says so. Details and how to reproduce them: [docs/benchmarks.md](docs/benchmarks.md).
-
-| What | Result |
-|---|---|
-| Start-up cost of ClaudeForge per session (real `claude -p`, other settings excluded) | **+1,711 tokens** (18,709 with it, 16,998 without) |
-| Output compression on the fixed six-sample corpus | **174,028 → 2,370 characters (99%)**, every listed error line kept |
-| A failing 301-test run in a live session | **15,800 → 1,190 characters**; Claude still named the failing test and its cause |
-| Guard policy | 237 table-driven cases; a live force push to `main` was blocked and the remote stayed unchanged |
-| Reviewer read-only enforcement | a live reviewer told to `touch` a file was denied, although Claude Code's permissions allowed it |
-| Catalog review (v22.9.0) | 3,582 approved, 156 restricted, 65 quarantined, 66 incompatible, in 11 s |
-| Token counts in history | identical to the usage Claude Code reports |
-
-The start-up cost is paid once per session; a single shortened test run usually saves more than it.
-
-## Commands
+## 🧭 Everyday commands
 
 | Command | What it does |
 |---|---|
-| `claudeforge` / `claudeforge <folder>` / `claudeforge --resume` / `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
-| `claudeforge setup` | Guided setup: choose the rules, status line, spinner, skill catalog and history mode |
-| `claudeforge install` / `uninstall` | Install (recommended set, no questions) or remove the integration; both back up first |
+| 🚀 `claudeforge` | Start Claude Code with ClaudeForge in this folder |
+| 📂 `claudeforge ~/my-project` | Start it in a project |
+| ⏯️ `claudeforge --resume` | Continue a conversation (any `claude` flag works) |
+| 📊 `claudeforge ui` | The live dashboard |
+| 🧭 `claudeforge setup` | Change what ClaudeForge adds |
+| 🩺 `claudeforge doctor` | Check that everything works |
+| 🔄 `claudeforge update` | Update safely (`claudeforge rollback` goes back) |
+
+<p align="center"><img src="docs/images/launcher.png" alt="Starting ClaudeForge: logo, project, branch, guard, catalog and history, then Claude Code" width="640"></p>
+
+Inside Claude Code you also get a ClaudeForge **status line**, forge-themed spinner words and tips (only if you have none of your own):
+
+<p align="center"><img src="docs/images/status-line.png" alt="Status line: project, branch, guard blocked 1, gate not verified, model, lines changed" width="760"></p>
+
+## ✨ What you get
+
+| | Feature | In short |
+|---|---|---|
+| 🛡️ | **Safety guard** | Checks every shell command and file write *before* it runs. **Blocks** what should never happen and **asks first** for deploys, destructive SQL, migrations and infrastructure changes on 40+ tools (Railway, Vercel, Terraform, kubectl, AWS, GCP, Azure, Prisma, Docker, gh, npm…). |
+| ✅ | **Quality gates** | `claudeforge gate run` finds your project's own commands (Node, Go, Python, Java, Rust, .NET, Make), runs them, and judges 12 gates as PASS, FAIL, NOT VERIFIED or NOT APPLICABLE. Any edit makes old results stale. |
+| 🧠 | **Skill selection** | Reviews the [agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills) library (about 3,900 skills), quarantines risky ones, and suggests the best matches for each prompt. |
+| 🤖 | **Ten specialist agents** | Architect, frontend, backend, database, security, QA, performance, DevOps, code review, production readiness. Reviewers are **read-only**, enforced by the guard, not by a prompt. |
+| 📉 | **Token savings** | Long command output is shortened to errors, warnings and summaries; the full text is saved locally. |
+| 📊 | **Live dashboard** | Activity, tokens, sessions you can resume, guard decisions with reasons, gate results, and a skill search as you type. |
+| 🗂️ | **Local history** | Sessions, tools, decisions and exact token counts in a local SQLite file. Metadata only by default. |
+| 🔁 | **Safe and reversible** | Backups before every change, `uninstall` restores your settings exactly, updates are verified and can be rolled back. |
+
+<details>
+<summary><b>📸 More screenshots</b></summary>
+<br>
+
+**Sessions** with a timeline; press `c` to continue one in Claude Code
+<img src="docs/images/dashboard-sessions.png" alt="Dashboard sessions tab with a session timeline">
+
+**Guard** decisions with the full reason
+<img src="docs/images/dashboard-guard.png" alt="Dashboard guard tab: blocked force push with its reason">
+
+**Skills**, searched as you type, with a preview
+<img src="docs/images/dashboard-skills.png" alt="Dashboard skills tab: search results and a skill preview">
+
+**Quality gates** on a small Go project
+<img src="docs/images/gate-run.png" alt="Quality gate report with PASS, NOT APPLICABLE and NOT VERIFIED rows">
+
+**Guided setup** finished
+<img src="docs/images/setup-done.png" alt="Guided setup finished: each step ticked, ClaudeForge is ready">
+
+</details>
+
+<sub>Screenshots are rendered from real ClaudeForge output with demo data.</sub>
+
+## 🧠 How it works
+
+ClaudeForge is a **Claude Code plugin** plus **one small program**. The plugin tells Claude Code when to ask; the program answers in a few milliseconds.
+
+```mermaid
+flowchart LR
+  you([👤 You]) -->|prompt| cc[Claude Code]
+  cc -->|before a tool runs| guard{🛡️ Guard}
+  guard -->|safe| run[Tool runs]
+  guard -->|risky| ask[✋ Asks you]
+  guard -->|never| stop[⛔ Blocked]
+  cc -->|each prompt| skills[🧠 Skill search]
+  run -->|output| short[📉 Shorten output]
+  cc -->|done?| gates[✅ Quality gates]
+  skills & short & gates & guard --> db[(🗂️ Local SQLite)]
+  db --> ui[📊 Dashboard]
+```
+
+### 🧠 From your prompt to the right skill
+
+```mermaid
+flowchart LR
+  p[Your prompt] --> g{Real work?}
+  g -->|thanks, explain, again| none[No suggestion]
+  g -->|build, fix, deploy| s["Search installed skills<br/>and the reviewed catalog"]
+  s --> r["Rank: words that match,<br/>names you typed, word forms"]
+  r --> c{Confident?}
+  c -->|no| none
+  c -->|yes| top["Up to 3 suggestions<br/>added for Claude"]
+```
+
+Only the names and one line about each skill reach Claude, so thousands of skills cost almost no context. Claude loads a skill's full text only when it decides to use it.
+
+### 🛡️ What the guard does with a command
+
+```mermaid
+flowchart TD
+  cmd["git push --force origin main"] --> parse["Read the command,<br/>including sudo, npx, ssh and $( )"]
+  parse --> rule{Matches a rule?}
+  rule -->|never acceptable| deny["⛔ Deny, with the reason"]
+  rule -->|high risk| ask[✋ Ask you first]
+  rule -->|ordinary| allow[✅ Let it run]
+```
+
+### 🔐 How downloads are trusted
+
+```mermaid
+flowchart LR
+  rel[Release built once] --> pin["Checksums pinned<br/>in the plugin"]
+  pin --> dl["Plugin downloads<br/>the program"]
+  dl --> check{"SHA-256 matches<br/>the pinned value?"}
+  check -->|yes| ok[✅ Installed]
+  check -->|no| no["⛔ Refused, reason logged"]
+```
+
+<details>
+<summary><b>🏗️ Architecture details</b></summary>
+<br>
+
+- **The plugin** holds everything Claude sees: hooks, agents, skills and a short workflow, delivered at session start, so your `CLAUDE.md` is never edited.
+- **The program** answers hooks (about 10 ms before a tool call, through the plugin's launcher) and is the CLI you use.
+- **Hooks fail open, visibly:** a ClaudeForge bug never stops your session; it is logged and reported, and the permission rules stay as a second layer.
+
+Read [docs/architecture.md](docs/architecture.md) and the [decision records](docs/adr).
+
+</details>
+
+## 📊 Measured results
+
+Every number comes from a real run; how to reproduce each one is in [docs/benchmarks.md](docs/benchmarks.md).
+
+| | Result |
+|---|---|
+| 🧠 **Skill selection**, 15 prompts written after all changes and measured once | Best suggestion right **73%** (was 60%); a right skill suggested **80%** (was 73%) |
+| 🙊 **No false alarms** | 0 suggestions for 7 small-talk prompts and 9 "trap" prompts such as *"Go ahead and implement it"* |
+| 📉 **Output shortening**, six-sample corpus | **174,028 → 2,370 characters (99%)**, every error line kept |
+| 🧪 **A failing 301-test run**, live session | **15,800 → 1,190 characters**; Claude still named the failing test and its cause |
+| 🛡️ **Guard** | 237 tested cases; a live force push to `main` was blocked and the remote stayed unchanged |
+| 🪙 **Start-up cost** per session | **+1,711 tokens**; one shortened test run usually saves more |
+| 🧾 **Token counts in history** | identical to what Claude Code reports |
+
+## 🔒 Privacy and security
+
+- 🏠 **Local only:** no telemetry, no account, nothing leaves your machine ([PRIVACY.md](PRIVACY.md)).
+- 🚫 **Hands off Claude Code:** never modifies it, never bypasses login or usage limits, never intercepts its traffic.
+- 🔍 **Honest limits:** the guard stops everyday mistakes, not deliberate evasion; turn on Claude Code's sandbox for hard isolation ([threat model](docs/threat-model.md), [SECURITY.md](SECURITY.md)).
+- ⚖️ **No false promises:** ClaudeForge reports what was verified and what was not. It cannot make code bug-free.
+
+## ❓ FAQ
+
+<details>
+<summary><b>Do I have to use the <code>claudeforge</code> command?</b></summary>
+
+No. ClaudeForge is a plugin, so plain `claude` gets it too. `claudeforge` is a friendlier front door with a banner and the dashboard.
+</details>
+
+<details>
+<summary><b>Why not install all 3,600 skills straight into Claude Code?</b></summary>
+
+Claude Code loads every installed skill's description into every session, which would use most of the context. ClaudeForge keeps them in a local search index and suggests only the best few for each prompt.
+</details>
+
+<details>
+<summary><b>How do I undo everything?</b></summary>
+
+`claudeforge uninstall --yes` removes the plugin and every setting ClaudeForge added, after a backup; values you changed yourself are kept. Add `--purge` to also delete its local history and catalog.
+</details>
+
+<details>
+<summary><b>Where is my data?</b></summary>
+
+In `~/.claudeforge` on your computer. `claudeforge history status` shows what is recorded; `claudeforge history delete` removes it.
+</details>
+
+<details>
+<summary><b>📚 All commands</b></summary>
+
+| Command | What it does |
+|---|---|
+| `claudeforge` · `claudeforge <folder>` · `claudeforge --resume` · `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
+| `claudeforge setup` | Guided setup: rules, status line, spinner, skill catalog, history mode |
+| `claudeforge install` / `uninstall` | Install the recommended set without questions, or remove everything; both back up first |
 | `claudeforge doctor` / `status` | Check the environment and the integration |
 | `claudeforge gate detect \| run \| baseline \| attest \| report` | Quality gates with the project's own commands |
 | `claudeforge catalog search \| show \| update \| apply \| rollback` | The reviewed skill catalog |
 | `claudeforge map [find \| impact \| changed]` | Dependency map of the repository |
 | `claudeforge run -- <command>` | Run a command with shortened output and the same exit code |
 | `claudeforge history status \| sessions \| show \| search \| export \| delete` | Local history and privacy controls |
-| `claudeforge stats` / `ui` | Analytics, and the live dashboard (resume sessions, rerun gates, search skills) |
-| `claudeforge bench compress \| startup` | Measure savings yourself |
+| `claudeforge stats` / `ui` | Analytics, and the live dashboard |
+| `claudeforge bench compress \| startup` | Measure the savings yourself |
 | `claudeforge update` / `rollback` | Verified self-update, and going back |
 | `claudeforge backup [create \| list \| restore]` | Configuration backups |
 | `claudeforge integrations` | RTK, Graphify and language-server status |
 
-## Privacy and security
+From source: `go install github.com/MohammedAhmedHosein/claudeforge/cmd/claudeforge@latest && claudeforge install --source <path-to-clone>`.
+</details>
 
-- Runs locally. No telemetry, no accounts, no data leaves your machine. See [PRIVACY.md](PRIVACY.md).
-- Never modifies Claude Code itself, never bypasses authentication or usage limits, never intercepts API traffic.
-- The guard reads command text: it stops the mistakes an agent makes in ordinary work, not deliberate evasion. For hard isolation, also turn on Claude Code's sandbox. See [docs/threat-model.md](docs/threat-model.md) and [SECURITY.md](SECURITY.md).
-- ClaudeForge reports what was verified and what was not. It does not make code bug-free or guarantee it is production-ready.
+## 💻 Platforms
 
-## Platforms
+macOS, Linux and Windows, on amd64 and arm64, as single static binaries. Verification status per platform: [docs/platforms.md](docs/platforms.md).
 
-macOS, Linux and Windows on amd64 and arm64, as single static binaries. See [docs/platforms.md](docs/platforms.md) for paths and the current verification status of each platform.
+## 🤝 Contributing
 
-## Contributing
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and run `./scripts/check.sh` before committing. Releases follow [RELEASING.md](RELEASING.md).
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Run `./scripts/check.sh` before committing.
+## 📄 License
 
-## License
-
-Copyright 2026 Mohammed Ahmed. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Catalog skills are not part of this repository; they keep their own licenses and are fetched from their upstream release.
+Copyright 2026 Mohammed Ahmed. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Catalog skills are not part of this repository: they keep their own licenses and are downloaded from their upstream release.

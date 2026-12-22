@@ -1,0 +1,9 @@
+# Development chat log
+
+Sanitized summaries of the development conversation: decisions and outcomes, no personal data or secrets.
+
+## Phase 1: requirements and architecture
+- Read the current Claude Code docs on plugins, marketplaces, hooks, subagents, settings and monitoring.
+- Findings that shaped the design: hooks receive `agent_type`, so one plugin hook can keep reviewer agents read-only (plugin agents ignore `hooks` frontmatter); a plugin's `bin/` goes on the Bash tool's PATH only; `claude plugin validate --strict` exists for CI.
+- Reference repos: agentic-awesome-skills (about 3,900 skills, MIT code and CC BY 4.0 text) is used as a fetched, reviewed catalog. The activation-scripts repo was used only for its one-line install experience; none of its code is used.
+- Decisions recorded as ADRs 1 to 10.

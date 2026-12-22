@@ -68,3 +68,17 @@ func TestProgressLine(t *testing.T) {
 		t.Fatal("progress lines are not marked")
 	}
 }
+
+func TestCtrlCDuringInstallFinishesTheStepFirst(t *testing.T) {
+	m := NewSetup(SetupInfo{Version: "v9"}, nil)
+	m.state = installing
+	var model tea.Model = m
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd != nil || !strings.Contains(model.View(), "stopping after this step") {
+		t.Fatal("the first ctrl+c must wait for the current step")
+	}
+	model, cmd = model.Update(setupDone{})
+	if cmd == nil || !model.(Setup).Cancelled || !model.(Setup).Started() {
+		t.Fatal("after the step, a stopping setup quits as cancelled")
+	}
+}

@@ -32,14 +32,14 @@ func interactive() bool {
 
 // runSetup shows the setup wizard in a terminal and falls back to `install` elsewhere.
 func runSetup(stdio IO, args []string) int {
+	if !interactive() || stdio.Stdout != os.Stdout {
+		return runInstall(stdio, args) // scripts and CI: the same flags as install
+	}
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(stdio.Stderr)
 	source := flags.String("source", stdio.Getenv("CLAUDEFORGE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
-	}
-	if !interactive() || stdio.Stdout != os.Stdout {
-		return runInstall(stdio, args)
 	}
 	report := env.Detect(stdio.Getenv)
 	if report.ClaudePath == "" || !env.AtLeast(report.ClaudeVersion, env.MinClaude) {
@@ -65,9 +65,13 @@ func runSetup(stdio IO, args []string) int {
 	if err != nil {
 		return Fail(stdio, "%v", err)
 	}
+	p := term.New(stdio.Stdout, stdio.Getenv)
 	switch {
+	case final.Cancelled && !final.Started():
+		p.Note("Setup cancelled; nothing was changed. Run `claudeforge setup` any time.")
+		return ExitOK
 	case final.Cancelled:
-		term.New(stdio.Stdout, stdio.Getenv).Note("Setup stopped. Your settings were backed up before any change; run `claudeforge setup` any time.")
+		p.Note("Setup was stopped part-way. Your settings were backed up first (`claudeforge backup list`); run `claudeforge setup` to finish.")
 		return ExitFailure
 	case final.Err() != nil:
 		return ExitFailure

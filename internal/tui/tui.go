@@ -32,6 +32,7 @@ type Model struct {
 	sel           [5]int
 	width, height int
 	live          bool
+	loading       bool // a background load is running; ticks wait for it
 	updated       time.Time
 	message       string
 
@@ -78,11 +79,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 	case tickMsg:
-		if m.live {
+		if m.live && !m.loading {
+			m.loading = true
 			return m, tea.Batch(m.load(false), tick())
 		}
 		return m, tick()
 	case dataMsg:
+		m.loading = false
 		m.apply(msg.data, msg.full)
 		return m, nil
 	case doneMsg:

@@ -9,6 +9,6 @@ Every release is built once, on a maintainer's machine, because the plugin pins 
 5. Push the tag and publish the release with exactly the files from step 3:
    `gh release create v<version> dist/<version>/claudeforge_* dist/<version>/checksums.txt --title "ClaudeForge <version>" --notes-file <notes>`
 6. Merge to `main` only after the release is published: the marketplace serves the plugin from `main`, and a plugin whose release does not exist yet cannot install its program.
-7. When GitHub Actions is available, run the `sign-release` workflow with the tag to add the cosign signature.
+7. When GitHub Actions is available, add the cosign signature by running the `sign-release` workflow from the tag itself (the installers check that the signature names the tag): `gh workflow run sign-release --ref v<version> -f tag=v<version>`.
 
 The test `TestPinnedChecksumsMatchThePluginVersion` fails while `plugin/checksums.txt` does not name all six archives of the plugin's version.

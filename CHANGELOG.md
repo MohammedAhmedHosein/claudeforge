@@ -14,7 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `install.ps1` accepts `CLAUDEFORGE_NO_PATH=1`.
 
 ### Improved
-- Skill selection from the reviewed catalog: a skill named after what the prompt asks for ranks higher, and word forms match (harden and hardening). On 20 held-out prompts the best suggestion was right 75% of the time instead of 65%, and a right skill was suggested 85% of the time instead of 70%, with no suggestions for small talk (`bench/skill-selection`, docs/benchmarks.md).
+- Skill selection from the reviewed catalog: a skill named after what the prompt asks for ranks higher (one-word names only when they are technology names, so `go` or `post` are not summoned by ordinary words), word forms match, and the prompt gate understands inflected verbs. On 15 prompts written after the changes and measured once, the best suggestion was right 73% of the time instead of 60%, and a right skill was suggested 80% of the time instead of 73%, with no suggestions for small talk or trap prompts (`bench/skill-selection`, docs/benchmarks.md).
 
 ### Security
 - The plugin's launcher checks the program it downloads against checksums pinned in the plugin (`plugin/checksums.txt`, written by the release script), not only the release's own `checksums.txt`, and explains a failure with the reason and an install log.

@@ -71,9 +71,13 @@ type Setup struct {
 	err     error
 	spin    spinner.Model
 	width   int
-	// Cancelled is true when the user left without installing.
+	// Cancelled is true when the user left before the setup finished.
 	Cancelled bool
+	stopping  bool
 }
+
+// Started is true once the installation began.
+func (m Setup) Started() bool { return m.state != choosing }
 
 type lineMsg string
 type setupDone struct{ err error }
@@ -110,6 +114,10 @@ func (m Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.next()
 	case setupDone:
 		m.state, m.err = finished, msg.err
+		if m.stopping {
+			m.Cancelled = true
+			return m, tea.Quit
+		}
 		return m, nil
 	case tea.KeyMsg:
 		return m.key(msg)
@@ -124,10 +132,13 @@ func (m Setup) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.state == installing {
 		if k == "ctrl+c" {
-			m.Cancelled = true
-			return m, tea.Quit // settings were backed up before any change
+			if m.stopping { // a second ctrl+c leaves at once
+				m.Cancelled = true
+				return m, tea.Quit
+			}
+			m.stopping = true // the first lets the current step finish, so nothing is half-written
 		}
-		return m, nil // other keys wait for the installation
+		return m, nil
 	}
 	rows := len(options) + 1 // the history row
 	switch k {
@@ -256,7 +267,11 @@ func (m Setup) View() string {
 			b.WriteString("  " + progressLine(line) + "\n")
 		}
 		if m.state == installing {
-			b.WriteString("  " + m.spin.View() + " " + muted.Render("working…") + "\n")
+			status := "working…"
+			if m.stopping {
+				status = "stopping after this step… (ctrl+c again to leave now)"
+			}
+			b.WriteString("  " + m.spin.View() + " " + muted.Render(status) + "\n")
 			break
 		}
 		b.WriteString("\n")

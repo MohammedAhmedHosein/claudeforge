@@ -31,35 +31,12 @@ func runInstall(io IO, args []string) int {
 	flags.SetOutput(io.Stderr)
 	source := flags.String("source", io.Getenv("CLAUDEFORGE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
 	budget := flags.Float64("listing-budget", 0, "set skillListingBudgetFraction, e.g. 0.005 (0 leaves it alone)")
-	rules := flags.Bool("rules", true, "merge ClaudeForge's permission rules (--rules=false to leave them out)")
-	statusLine := flags.Bool("statusline", true, "add the ClaudeForge status line to Claude Code")
-	spinner := flags.Bool("spinner", true, "add ClaudeForge spinner words and tips")
-	noStatusLine := flags.Bool("no-statusline", false, "same as --statusline=false")
-	noSpinner := flags.Bool("no-spinner", false, "same as --spinner=false")
+	choiceFlags(flags)
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
 	}
 	o := setup.Defaults(io.Getenv)
-	// Without flags the last install's choices are kept, so `update` never undoes them.
-	var explicit *setup.Choices
-	flags.Visit(func(f *flag.Flag) {
-		if explicit == nil {
-			c := setup.CurrentChoices(o)
-			explicit = &c
-		}
-		switch f.Name {
-		case "rules":
-			explicit.Rules = *rules
-		case "statusline":
-			explicit.StatusLine = *statusLine
-		case "spinner":
-			explicit.Spinner = *spinner
-		case "no-statusline":
-			explicit.StatusLine = !*noStatusLine
-		case "no-spinner":
-			explicit.Spinner = !*noSpinner
-		}
-	})
+	explicit := choicesFromFlags(flags, func() setup.Choices { return setup.CurrentChoices(o) })
 	p := term.New(io.Stdout, io.Getenv)
 	report := env.Detect(io.Getenv)
 	if report.ClaudePath == "" || !env.AtLeast(report.ClaudeVersion, env.MinClaude) {
@@ -93,6 +70,41 @@ func nextSteps(p *term.Printer) {
 	p.Hint("claudeforge doctor", "check everything")
 	p.Hint("claudeforge setup", "change what ClaudeForge adds")
 	p.Blank()
+}
+
+// choiceFlags defines the flags that turn optional parts on or off.
+func choiceFlags(flags *flag.FlagSet) {
+	flags.Bool("rules", true, "merge ClaudeForge's permission rules (--rules=false to leave them out)")
+	flags.Bool("statusline", true, "add the ClaudeForge status line to Claude Code")
+	flags.Bool("spinner", true, "add ClaudeForge spinner words and tips")
+	flags.Bool("no-statusline", false, "same as --statusline=false")
+	flags.Bool("no-spinner", false, "same as --spinner=false")
+}
+
+// choicesFromFlags returns nil when no choice flag was given, so the last install's choices are
+// kept (this is what `update` relies on); otherwise current choices changed only by those flags.
+func choicesFromFlags(flags *flag.FlagSet, current func() setup.Choices) *setup.Choices {
+	var explicit *setup.Choices
+	on := func(name string) bool { return flags.Lookup(name).Value.String() == "true" }
+	flags.Visit(func(f *flag.Flag) {
+		if explicit == nil {
+			c := current()
+			explicit = &c
+		}
+		switch f.Name {
+		case "rules":
+			explicit.Rules = on("rules")
+		case "statusline":
+			explicit.StatusLine = on("statusline")
+		case "spinner":
+			explicit.Spinner = on("spinner")
+		case "no-statusline":
+			explicit.StatusLine = !on("no-statusline")
+		case "no-spinner":
+			explicit.Spinner = !on("no-spinner")
+		}
+	})
+	return explicit
 }
 
 func runUninstall(io IO, args []string) int {

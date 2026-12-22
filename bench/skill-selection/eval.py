@@ -4,9 +4,12 @@
   claudeforge catalog update --apply              # with CLAUDEFORGE_HOME set to a scratch folder
   CLAUDEFORGE_HOME=<that folder> python3 bench/skill-selection/eval.py ./bin/claudeforge [-v]
 
-cases.json tuned the ranking; holdout.json was written before the change and never tuned on.
+cases.json tuned the ranking. holdout.json was written before the change; one of its misses then
+led to the prompt-gate fix, so it is not fully blind. blind.json was written after all changes
+and measured once, with no tuning afterwards.
 Each case lists the skills a person would accept. negatives.json holds small talk that should get
-no suggestion. Installed skills are excluded (an empty CLAUDE_CONFIG_DIR) so only the catalog counts.
+no suggestion; traps.json holds real requests whose words are also names of unrelated
+one-word skills (go, post, speed), which must not be suggested. Installed skills are excluded (an empty CLAUDE_CONFIG_DIR) so only the catalog counts.
 """
 import json, os, re, subprocess, sys, tempfile
 
@@ -28,7 +31,7 @@ def suggest(prompt):
 
 negatives = json.load(open(os.path.join(HERE, "negatives.json")))
 false_hits = [p for p in negatives if suggest(p)]
-for name in ("cases.json", "holdout.json"):
+for name in ("cases.json", "holdout.json", "blind.json"):
     cases = json.load(open(os.path.join(HERE, name)))
     first = anywhere = empty = 0
     shares, misses = [], []
@@ -49,3 +52,11 @@ for name in ("cases.json", "holdout.json"):
         for prompt, got in misses:
             print("  miss:", prompt, "->", got)
 print(f"small talk with suggestions: {len(false_hits)}/{len(negatives)}")
+# Traps: real requests whose ordinary words are also the names of unrelated one-word skills.
+traps = json.load(open(os.path.join(HERE, "traps.json")))
+sprung = [(p, [g for g in suggest(p) if g in wrong]) for p, wrong in traps]
+sprung = [(p, g) for p, g in sprung if g]
+print(f"traps sprung (an unrelated one-word skill suggested): {len(sprung)}/{len(traps)}")
+if "-v" in sys.argv:
+    for p, g in sprung:
+        print("  trap:", p, "->", g)

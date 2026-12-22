@@ -80,7 +80,10 @@ func TestChoicesSurviveUpdatesWithRealClaude(t *testing.T) {
 	o := Options{ClaudeDir: filepath.Join(dir, "claude"), ForgeHome: filepath.Join(dir, "forge"), Source: repo, Claude: claude, Out: &bytes.Buffer{}}
 	os.MkdirAll(o.ClaudeDir, 0o755)
 	os.WriteFile(filepath.Join(o.ClaudeDir, "settings.json"), []byte("{}\n"), 0o644)
-	read := func() string { data, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); return string(data) }
+	read := func() string {
+		data, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json"))
+		return string(data)
+	}
 
 	o.Choices = &Choices{Rules: false, StatusLine: false, Spinner: true} // what the user ticked
 	if _, err := Install(o); err != nil {

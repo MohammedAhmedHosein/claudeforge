@@ -103,7 +103,7 @@ bootstrap() {
 # json_text makes a value safe inside a JSON string: printable characters only, with
 # backslashes and quotes escaped (Windows paths are full of backslashes).
 json_text() {
-  printf '%s' "$1" | tr -c '[:print:]' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-240
+  printf '%s' "$1" | tr -c '[:print:]' ' ' | cut -c1-240 | sed 's/\\/\\\\/g; s/"/\\"/g' # shorten first, so no escape is cut in half
 }
 
 # notice prints a systemMessage telling the user the guard is off, and why.

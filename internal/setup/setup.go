@@ -87,6 +87,15 @@ func (o *Options) step(icon term.Icon, label, format string, args ...any) {
 	}
 }
 
+// supported drops the status line and spinner for a Claude Code older than MinLooksClaude. The
+// user's choices are saved unchanged, so they apply once Claude Code is updated.
+func supported(c Choices, claudeVersion string) Choices {
+	if claudeVersion != "" && !env.AtLeast(claudeVersion, MinLooksClaude) {
+		c.StatusLine, c.Spinner = false, false
+	}
+	return c
+}
+
 // CurrentChoices are what an install without explicit choices would add now.
 func CurrentChoices(o Options) Choices {
 	prev, _ := LoadManifest(o.ForgeHome)
@@ -303,9 +312,8 @@ func Install(o Options) (*Manifest, error) {
 	if !choices.Rules {
 		want.Permissions = nil
 	}
-	looks := choices
-	if o.ClaudeVersion != "" && !env.AtLeast(o.ClaudeVersion, MinLooksClaude) {
-		looks.StatusLine, looks.Spinner = false, false
+	looks := supported(choices, o.ClaudeVersion)
+	if looks != choices {
 		o.step(term.Warn, "In Claude", "status line and spinner need Claude Code %s or newer; skipped", MinLooksClaude)
 	}
 	want.Defaults = Looks(!looks.StatusLine, !looks.Spinner)

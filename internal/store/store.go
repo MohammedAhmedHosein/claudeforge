@@ -33,8 +33,18 @@ func Open(path string) (*DB, error) {
 		conn.Close()
 		return nil, err
 	}
+	// Indexes that only make queries faster live outside the versioned migrations, so a database
+	// touched by this version still opens in an older one after `claudeforge rollback`.
+	for _, index := range speedIndexes {
+		db.Exec(index)
+	}
 	os.Chmod(path, 0o600)
 	return db, nil
+}
+
+// speedIndexes are created if missing on every open.
+var speedIndexes = []string{
+	`CREATE INDEX IF NOT EXISTS prompts_session ON prompts (session_id)`, // the dashboard counts prompts per session
 }
 
 // Migrations are applied in order; never edit one that has shipped, add a new one.
@@ -66,8 +76,6 @@ var Migrations = []string{
 	 CREATE INDEX actions_at ON actions (at);
 	 CREATE TABLE agents (session_id TEXT NOT NULL, agent_id TEXT NOT NULL, agent_type TEXT, started_at TEXT, ended_at TEXT, PRIMARY KEY (session_id, agent_id));
 	 CREATE VIRTUAL TABLE history_text USING fts5 (session_id UNINDEXED, at UNINDEXED, role UNINDEXED, text);`,
-	// 5: the dashboard counts prompts per session
-	`CREATE INDEX prompts_session ON prompts (session_id);`,
 }
 
 // LogCompression records one shortened output.

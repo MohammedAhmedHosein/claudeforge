@@ -18,8 +18,14 @@ permissions:
 
 jobs:
   sign:
+    # The signature's identity is the ref the workflow runs from, and the installers expect
+    # .../release.yml@refs/tags/<tag>, so it must be started from the tag itself:
+    #   gh workflow run sign-release --ref v0.2.0 -f tag=v0.2.0
+    if: github.ref == format('refs/tags/{0}', inputs.tag)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "${{ inputs.tag }}" --pattern checksums.txt --dir release
+          gh release download "$TAG" --pattern checksums.txt --dir release
           diff -u plugin/checksums.txt release/checksums.txt
       - uses: sigstore/cosign-installer@v3
       - name: Sign and attach
@@ -36,4 +42,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cosign sign-blob --yes release/checksums.txt --output-signature checksums.txt.sig --output-certificate checksums.txt.pem
-          gh release upload "${{ inputs.tag }}" checksums.txt.sig checksums.txt.pem --clobber
+          gh release upload "$TAG" checksums.txt.sig checksums.txt.pem --clobber

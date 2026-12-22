@@ -210,3 +210,19 @@ func TestGatesListScrollsSoVerdictsFit(t *testing.T) {
 		t.Fatalf("verdicts cut off or no scroll hint:\n%s", v)
 	}
 }
+
+func TestTicksWaitForARunningLoad(t *testing.T) {
+	var m tea.Model = New(sample(), func(bool) Data { return sample() })
+	m, first := m.Update(tickMsg(time.Now()))
+	m, second := m.Update(tickMsg(time.Now()))
+	if first == nil || second == nil {
+		t.Fatal("ticks must keep ticking")
+	}
+	if !m.(Model).loading {
+		t.Fatal("the first tick should start a load")
+	}
+	m, _ = m.Update(dataMsg{sample(), false})
+	if m.(Model).loading {
+		t.Fatal("a finished load must clear the flag")
+	}
+}

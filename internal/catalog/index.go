@@ -237,15 +237,21 @@ var genericName = toSet(`pro expert skill pattern best practice development deve
 automation workflow tool helper kit basic fundamental essential setup builder generator manager management engineer engineering
 specialist assistant core starter agent ai complete ultimate modern community official cli`)
 
+// everyday are technology names that are also ordinary English words; as a skill's whole name
+// they are no stronger a signal than any other word.
+var everyday = toSet(`go next swift spring rust unity cursor slack notion effect remix neon expo fp canva`)
+
 // nameBonus rewards a skill whose name the query spells out: 1.6x when every distinctive word of
 // the name is in the query, up to 1.4x for some of them.
 func nameBonus(h *Hit, name string, asked map[string]bool) float64 {
 	var distinctive, covered int
+	only := ""
 	for _, t := range unique(Tokens(strings.NewReplacer("-", " ", "_", " ").Replace(name))) {
 		if genericName[t] {
 			continue
 		}
 		distinctive++
+		only = t
 		if asked[t] {
 			covered++
 		}
@@ -253,9 +259,14 @@ func nameBonus(h *Hit, name string, asked map[string]bool) float64 {
 	switch {
 	case distinctive == 0 || covered == 0:
 		return 1
-	case covered == distinctive:
+	case covered == distinctive && (distinctive > 1 || (tech[only] && !everyday[only])):
+		// a multi-word name (godot 4 migration) or a technology's name (mongodb) is a strong signal
 		h.NameMatch = true
 		return 1.6
+	case covered == distinctive:
+		// a one-word name may be an ordinary word (go, post, speed, commit): a smaller lift and no
+		// relaxed threshold, so "go ahead and implement it" does not summon a skill called go
+		return 1.25
 	}
 	return 1 + 0.4*float64(covered)/float64(distinctive)
 }

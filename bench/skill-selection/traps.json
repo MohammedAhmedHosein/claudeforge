@@ -1,0 +1,11 @@
+[
+ ["Go ahead and implement it", ["go", "implement"]],
+ ["Speed up the slow integration tests", ["speed"]],
+ ["Add a POST endpoint for orders", ["post"]],
+ ["Fix the base URL in the config", ["base"]],
+ ["Write the daily report script", ["daily"]],
+ ["Make the CSS selector shorter", ["selector", "short"]],
+ ["Increase the max retries to five", ["max"]],
+ ["Update the manifest version", ["manifest"]],
+ ["Add a variant prop to the button", ["variant"]]
+]

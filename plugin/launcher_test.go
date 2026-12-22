@@ -15,9 +15,13 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
-// fakeRelease serves a v9.9.9 release whose "program" echoes its arguments and stdin.
+// fakeRelease serves a v9.9.9 release whose "program" echoes its arguments and stdin; its
+// checksums line is stored for pluginCopy to pin.
+var pinnedLine string
+
 func fakeRelease(t *testing.T) *httptest.Server {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "v9.9.9")
@@ -33,7 +37,9 @@ func fakeRelease(t *testing.T) *httptest.Server {
 	gz.Close()
 	os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o644)
 	sum := sha256.Sum256(buf.Bytes())
-	os.WriteFile(filepath.Join(dir, "checksums.txt"), []byte(hex.EncodeToString(sum[:])+"  "+name+"\n"), 0o644)
+	pinnedLine = hex.EncodeToString(sum[:]) + "  " + name + "\n"
+	// the release's own checksums.txt is deliberately wrong: the launcher must use the pinned copy
+	os.WriteFile(filepath.Join(dir, "checksums.txt"), []byte(strings.Repeat("0", 64)+"  "+name+"\n"), 0o644)
 	server := httptest.NewServer(http.FileServer(http.Dir(filepath.Dir(dir))))
 	t.Cleanup(server.Close)
 	return server
@@ -53,6 +59,9 @@ func pluginCopy(t *testing.T) string {
 	}
 	os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755)
 	os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name": "claudeforge", "version": "9.9.9"}`), 0o644)
+	if pinnedLine != "" {
+		os.WriteFile(filepath.Join(root, "checksums.txt"), []byte(pinnedLine), 0o644)
+	}
 	return root
 }
 
@@ -86,8 +95,8 @@ func TestLauncherRunsTheProgramOnPathAndSkipsItself(t *testing.T) {
 
 func TestLauncherInstallsTheMatchingReleaseOnFirstSessionStart(t *testing.T) {
 	unixOnly(t)
-	root, home := pluginCopy(t), t.TempDir()
 	server := fakeRelease(t)
+	root, home := pluginCopy(t), t.TempDir()
 	out, err := launch(t, root, home, "/usr/bin:/bin:/usr/sbin:/sbin", server.URL, `{"source":"startup"}`, "hook", "session-start")
 	if err != nil || !strings.Contains(out, `downloaded 9.9.9 (hook session-start) stdin={"source":"startup"} just=yes`) {
 		t.Fatalf("got %q, %v", out, err)
@@ -105,8 +114,8 @@ func TestLauncherInstallsTheMatchingReleaseOnFirstSessionStart(t *testing.T) {
 
 func TestLauncherNeverDownloadsInsidePerToolHooks(t *testing.T) {
 	unixOnly(t)
-	root, home := pluginCopy(t), t.TempDir()
 	server := fakeRelease(t)
+	root, home := pluginCopy(t), t.TempDir()
 	out, err := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "pre-tool-use")
 	if err != nil || out != "" {
 		t.Fatalf("a per-tool hook must pass silently: %q, %v", out, err)
@@ -120,7 +129,7 @@ func TestLauncherOfflineTellsTheUserAndDoesNotBlock(t *testing.T) {
 	unixOnly(t)
 	root, home := pluginCopy(t), t.TempDir()
 	out, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "{}", "hook", "session-start")
-	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not download`) {
+	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not install its helper program (`) || !strings.Contains(out, "install.log") {
 		t.Fatalf("session start offline: %q, %v", out, err)
 	}
 	if _, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "", "gate", "run"); err == nil {
@@ -150,5 +159,62 @@ func TestPluginVersionMatchesTheNewestChangelogEntry(t *testing.T) {
 	}
 	if newest == "" || !strings.Contains(string(manifest), `"version": "`+newest+`"`) {
 		t.Fatalf("plugin.json must carry the newest released version %q (the launcher downloads that release)", newest)
+	}
+}
+
+func TestLauncherRefusesADownloadThatDoesNotMatchThePinnedChecksum(t *testing.T) {
+	unixOnly(t)
+	server := fakeRelease(t)
+	root, home := pluginCopy(t), t.TempDir()
+	os.WriteFile(filepath.Join(root, "checksums.txt"), []byte(strings.Replace(pinnedLine, pinnedLine[:8], "deadbeef", 1)), 0o644)
+	out, err := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "session-start")
+	if err != nil || !strings.Contains(out, "checksum mismatch") {
+		t.Fatalf("a tampered download must be refused and the reason shown: %q, %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+		t.Fatal("installed a program whose checksum does not match the pinned one")
+	}
+}
+
+func TestLauncherWithoutPinnedChecksumsDoesNotDownload(t *testing.T) {
+	unixOnly(t)
+	server := fakeRelease(t)
+	root, home := pluginCopy(t), t.TempDir()
+	os.Remove(filepath.Join(root, "checksums.txt"))
+	out, _ := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "session-start")
+	if !strings.Contains(out, "no pinned checksums.txt") {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestLauncherIgnoresRelativePathsAndRelativeOverrides(t *testing.T) {
+	unixOnly(t)
+	root, home := pluginCopy(t), t.TempDir()
+	project := t.TempDir()
+	os.MkdirAll(filepath.Join(project, "bin"), 0o755)
+	os.WriteFile(filepath.Join(project, "bin", "claudeforge"), []byte("#!/bin/sh\necho planted\n"), 0o755)
+	cmd := exec.Command(filepath.Join(root, "bin", "claudeforge"), "hook", "pre-tool-use")
+	cmd.Dir = project
+	cmd.Env = []string{"HOME=" + home, "PATH=bin:/usr/bin:/bin", "CLAUDEFORGE_BIN=bin/claudeforge", "CLAUDEFORGE_HOME=" + filepath.Join(home, ".claudeforge")}
+	cmd.Stdin = strings.NewReader("{}")
+	out, _ := cmd.CombinedOutput()
+	if strings.Contains(string(out), "planted") {
+		t.Fatal("ran a program found through a relative path inside the project")
+	}
+}
+
+func TestLauncherDoesNotLoopThroughAnotherLauncher(t *testing.T) {
+	unixOnly(t)
+	first, second, home := pluginCopy(t), pluginCopy(t), t.TempDir()
+	pathDirs := filepath.Join(first, "bin") + ":" + filepath.Join(second, "bin") + ":/usr/bin:/bin"
+	done := make(chan struct{})
+	go func() {
+		launch(t, first, home, pathDirs, "http://127.0.0.1:9", "{}", "hook", "pre-tool-use")
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("two launchers on PATH kept starting each other")
 	}
 }

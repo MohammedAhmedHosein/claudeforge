@@ -67,7 +67,7 @@ func statusItems(p *term.Printer, io IO) []string {
 	home := env.ForgeHome(io.Getenv)
 	cwd, _ := os.Getwd()
 	root, branch := gitInfo(cwd)
-	items := []string{p.Glyph(term.Folder) + p.Bold(filepath.Base(root))}
+	items := []string{p.Glyph(term.Folder) + p.Bold(printable(filepath.Base(root), 60))}
 	if branch != "" {
 		items = append(items, p.Glyph(term.Branch)+p.Paint(term.Emerald, branch))
 	}

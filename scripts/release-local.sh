@@ -26,4 +26,7 @@ for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 wi
 done
 rm -rf "$out/stage"
 (cd "$out" && shasum -a 256 claudeforge_* > checksums.txt)
+# The plugin's launcher trusts only these pinned checksums: commit this file before tagging.
+cp "$out/checksums.txt" plugin/checksums.txt
+echo "Pinned the checksums in plugin/checksums.txt: commit it, then tag that commit"
 echo "Built $(ls "$out" | wc -l | tr -d ' ') files in $out"

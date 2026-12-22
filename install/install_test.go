@@ -116,3 +116,11 @@ func TestPowerShellInstaller(t *testing.T) {
 	}
 	_ = pwsh // covered by the windows job in .github/workflows/ci.yml
 }
+
+func TestRefusesInsecureDownloadURLs(t *testing.T) {
+	server := release(t, false)
+	_, out, err := runInstaller(t, server, "CLAUDEFORGE_BASE_URL=http://example.com/releases", "CLAUDEFORGE_VERSION=v9.9.9")
+	if err == nil || !strings.Contains(out, "insecure connection") {
+		t.Fatalf("plain http to a remote host must be refused: %v\n%s", err, out)
+	}
+}

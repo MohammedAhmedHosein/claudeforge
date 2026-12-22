@@ -4,10 +4,11 @@
 # The plugin's hooks and Claude's Bash tool run this script. It starts the claudeforge program:
 # the one named by CLAUDEFORGE_BIN, the first on PATH, or the one in ~/.local/bin or
 # ~/.claudeforge/bin. When there is none (after a plugin-only install), it installs the release
-# that matches this plugin into ~/.claudeforge/bin with the bundled installer, which verifies the
-# SHA-256 checksum (and the signature when cosign is installed). It changes nothing else: not
-# PATH, not settings. If that is impossible (offline), hooks let Claude Code carry on and the
-# first session says so.
+# that matches this plugin into ~/.claudeforge/bin with the bundled installer, checking the
+# download against the SHA-256 checksums pinned in this plugin (checksums.txt, written when the
+# release was built), so the program is tied to the plugin version you installed. It changes
+# nothing else: not PATH, not settings. If that is impossible, hooks let Claude Code carry on and
+# the session start says why (details in ~/.claudeforge/bin/install.log).
 set -u
 self=$0
 root=${self%/*}
@@ -22,17 +23,23 @@ pick() { # a usable program that is not this script
   if [ -f "$1" ] && [ -x "$1" ] && ! [ "$1" -ef "$self" ]; then found=$1; return 0; fi
   return 1
 }
-[ -z "${CLAUDEFORGE_BIN:-}" ] || pick "$CLAUDEFORGE_BIN" || true
-if [ -z "$found" ]; then
+case "${CLAUDEFORGE_BIN:-}" in
+  /* | [A-Za-z]:*) pick "$CLAUDEFORGE_BIN" || true ;; # only an absolute path, never one relative to the project
+esac
+# A launcher that reaches another launcher (two plugin copies on PATH) stops searching PATH.
+if [ -z "$found" ] && [ -z "${CLAUDEFORGE_IN_LAUNCHER:-}" ]; then
   set -f
   old_ifs=$IFS
   IFS=:
   for dir in $PATH; do
-    [ -n "$dir" ] && pick "$dir/$exe" && break
+    case "$dir" in /*) ;; *) continue ;; esac # relative entries would resolve inside the project
+    pick "$dir/$exe" && break
   done
   IFS=$old_ifs
   set +f
 fi
+CLAUDEFORGE_IN_LAUNCHER=1
+export CLAUDEFORGE_IN_LAUNCHER
 [ -n "$found" ] || pick "$HOME/.local/bin/$exe" || pick "$forge_home/bin/$exe" || true
 
 # Downloads happen only at session start or when a person runs the command, never inside the
@@ -49,22 +56,30 @@ bootstrap() {
   version=$(plugin_version)
   [ -n "$version" ] || return 1
   mkdir -p "$forge_home/bin" 2>/dev/null || return 1
+  log="$forge_home/bin/install.log"
+  if [ ! -f "$root/checksums.txt" ]; then
+    printf '%s\n' "this plugin copy has no pinned checksums.txt, so the program is not downloaded" >"$log"
+    return 1
+  fi
   lock="$forge_home/bin/.installing"
   if ! mkdir "$lock" 2>/dev/null; then
     # another hook is installing right now; a lock older than five minutes is stale
     [ -n "$(find "$lock" -maxdepth 0 -mmin +5 2>/dev/null)" ] || return 1
-    rm -rf "$lock" && mkdir "$lock" 2>/dev/null || return 1
+    mv "$lock" "$lock.stale.$$" 2>/dev/null && rm -rf "$lock.stale.$$" # only one process wins the rename
+    mkdir "$lock" 2>/dev/null || return 1
   fi
+  trap 'rmdir "$lock" 2>/dev/null' EXIT INT TERM HUP
   if [ -n "$windows" ]; then
     CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" CLAUDEFORGE_NO_SETUP=1 \
-      CLAUDEFORGE_NO_PATH=1 CLAUDEFORGE_STYLE=plain \
-      powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" </dev/null >&2
+      CLAUDEFORGE_NO_PATH=1 CLAUDEFORGE_STYLE=plain CLAUDEFORGE_CHECKSUMS_FILE="$(cygpath -w "$root/checksums.txt")" \
+      powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" </dev/null >"$log" 2>&1
   else
     CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$forge_home/bin" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_STYLE=plain \
-      sh "$root/scripts/install.sh" </dev/null >&2
+      CLAUDEFORGE_CHECKSUMS_FILE="$root/checksums.txt" sh "$root/scripts/install.sh" </dev/null >"$log" 2>&1
   fi
   status=$?
   rmdir "$lock" 2>/dev/null
+  trap - EXIT INT TERM HUP
   [ "$status" -eq 0 ] && printf '%s\n' "$version" >"$forge_home/bin/.plugin-version"
   return "$status"
 }
@@ -88,7 +103,9 @@ fi
 if [ -z "$found" ] || ! [ -x "$found" ]; then
   if [ "${1:-}" = hook ]; then
     if [ "${2:-}" = session-start ]; then
-      printf '%s\n' '{"systemMessage":"ClaudeForge could not download its helper program (offline?), so its guard and checks are off in this session. It tries again next session, or install it now: curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh"}'
+      reason=$(tail -n 1 "$forge_home/bin/install.log" 2>/dev/null | tr -d '"\\' | tr -c '[:print:]' ' ' | cut -c1-200)
+      printf '{"systemMessage":"ClaudeForge could not install its helper program (%s), so its guard and checks are off in this session. It tries again next session; details: %s. To install it yourself: curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh"}\n' \
+        "${reason:-no reason recorded}" "$forge_home/bin/install.log"
     fi
     exit 0 # never block Claude Code because the helper is missing
   fi

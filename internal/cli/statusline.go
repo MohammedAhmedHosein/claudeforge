@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
@@ -70,7 +71,7 @@ func statusLine(p *term.Printer, forgeHome, cwd string, in statusInput) string {
 	sep := p.Dim(" │ ")
 	parts := []string{p.Bold(p.Paint(term.Violet, "Claude") + p.Paint(term.Cyan, "Forge"))}
 	root, branch := gitInfo(cwd)
-	where := p.Glyph(term.Folder) + filepath.Base(root)
+	where := p.Glyph(term.Folder) + printable(filepath.Base(root), 60)
 	if branch != "" {
 		where += " " + p.Glyph(term.Branch) + p.Paint(term.Emerald, branch)
 	}
@@ -149,6 +150,25 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }
 
+// printable drops control characters (a crafted .git/HEAD could carry terminal escape
+// sequences) and shortens s to at most n characters, for display.
+func printable(s string, n int) string {
+	var b strings.Builder
+	count := 0
+	for _, r := range s {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			continue
+		}
+		if count == n {
+			b.WriteRune('…')
+			break
+		}
+		b.WriteRune(r)
+		count++
+	}
+	return b.String()
+}
+
 // gitInfo finds the repository root and branch by reading .git directly, without starting git,
 // so the status line stays fast. Outside a repository it returns the folder itself.
 func gitInfo(dir string) (root, branch string) {
@@ -177,7 +197,7 @@ func gitInfo(dir string) (root, branch string) {
 			case len(ref) >= 7:
 				branch = ref[:7] // detached HEAD
 			}
-			return d, branch
+			return d, printable(branch, 60)
 		}
 		if filepath.Dir(d) == d {
 			return dir, ""

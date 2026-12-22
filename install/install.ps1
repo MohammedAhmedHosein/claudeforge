@@ -44,6 +44,7 @@ function Die($Message) { throw "claudeforge-install: $Message" }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Logo
+if ($BaseUrl -notmatch '^https://' -and $BaseUrl -notmatch '^http://(127\.0\.0\.1|localhost)[:/]') { Die "refusing to download over an insecure connection: $BaseUrl" }
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { Die "unsupported processor $env:PROCESSOR_ARCHITECTURE" } }
 
 $tag = $env:CLAUDEFORGE_VERSION
@@ -61,16 +62,25 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
   Step (Icon 0x1F4E5 '-') 'Downloading' $archive
   Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$tag/$archive" -OutFile (Join-Path $work $archive)
-  Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$tag/checksums.txt" -OutFile (Join-Path $work 'checksums.txt')
+  $pinned = $env:CLAUDEFORGE_CHECKSUMS_FILE
+  if ($pinned) {
+    if (-not (Test-Path $pinned)) { Die "the pinned checksums file $pinned does not exist" }
+    Copy-Item $pinned (Join-Path $work 'checksums.txt')
+  } else {
+    Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$tag/checksums.txt" -OutFile (Join-Path $work 'checksums.txt')
+  }
 
   $line = Get-Content (Join-Path $work 'checksums.txt') | Where-Object { ($_ -split '\s+')[1] -in @($archive, "*$archive") } | Select-Object -First 1
   if (-not $line) { Die "checksums.txt has no entry for $archive" }
   $expected = ($line -split '\s+')[0].ToLowerInvariant()
   $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $work $archive)).Hash.ToLowerInvariant()
   if ($expected -ne $actual) { Die "checksum mismatch for ${archive}: refusing to install" }
-  Step (Icon 0x1F510 '-') 'Verified' 'SHA-256 checksum matches the release'
+  if ($pinned) { Step (Icon 0x1F510 '-') 'Verified' 'SHA-256 matches the checksum pinned in the plugin' }
+  else { Step (Icon 0x1F510 '-') 'Verified' 'SHA-256 checksum matches the release' }
 
-  if (Get-Command cosign -ErrorAction SilentlyContinue) {
+  if ($pinned) {
+    # the checksums came with the plugin itself, so the release's signature adds nothing
+  } elseif (Get-Command cosign -ErrorAction SilentlyContinue) {
     Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$tag/checksums.txt.sig" -OutFile (Join-Path $work 'checksums.txt.sig')
     Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$tag/checksums.txt.pem" -OutFile (Join-Path $work 'checksums.txt.pem')
     & cosign verify-blob --certificate (Join-Path $work 'checksums.txt.pem') --signature (Join-Path $work 'checksums.txt.sig') `

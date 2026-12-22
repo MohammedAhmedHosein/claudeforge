@@ -97,3 +97,12 @@ func TestClaudeforgeOpensAProjectFolder(t *testing.T) {
 		t.Fatalf("code %d, started in %q (want %q) with %v", code, cwd, want, got)
 	}
 }
+
+func TestPrintableDropsEscapeSequences(t *testing.T) {
+	if got := printable("main\x1b]52;c;ZXZpbA==\x07x", 60); strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("control characters kept: %q", got)
+	}
+	if got := printable(strings.Repeat("a", 80), 10); got != "aaaaaaaaaa…" {
+		t.Fatalf("not shortened: %q", got)
+	}
+}

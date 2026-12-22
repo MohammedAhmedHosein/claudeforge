@@ -13,6 +13,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A logo, icons and colour for the installers, the launcher banner, `install`, `update`, `uninstall`, `rollback`, `status`, `doctor` and the gate report. Output to files and pipes stays plain, `NO_COLOR` is honoured, and `CLAUDEFORGE_STYLE=plain|fancy` overrides the detection.
 - `install.ps1` accepts `CLAUDEFORGE_NO_PATH=1`.
 
+### Security
+- The plugin's launcher checks the program it downloads against checksums pinned in the plugin (`plugin/checksums.txt`, written by the release script), not only the release's own `checksums.txt`, and explains a failure with the reason and an install log.
+- `CLAUDEFORGE_BIN` must be an absolute path and relative PATH entries are skipped, so a repository cannot plant a program the hooks run; two launchers on PATH no longer start each other.
+- Installers refuse plain-HTTP download URLs except localhost, and curl refuses redirects to HTTP.
+- Branch and folder names are stripped of control characters before the status line and banner print them.
+- The session-start hook also runs on `--resume`, so a resumed first session installs the program instead of silently running without the guard.
+
 ### Changed
 - `install.sh` gives up on a download that cannot connect within 10 seconds.
 - Each hook takes about 5.5 ms longer because it starts through the launcher (see docs/benchmarks.md).

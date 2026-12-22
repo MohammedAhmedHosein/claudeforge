@@ -37,6 +37,9 @@ func init() {
 var SessionFacts []func(*hook.Context) string
 
 func sessionStart(ctx *hook.Context) (*hook.Result, error) {
+	if ctx.In.Source == "resume" {
+		return nil, nil // the resumed conversation already holds this context
+	}
 	parts := []string{Workflow}
 	for _, fact := range SessionFacts {
 		if line := strings.TrimSpace(fact(ctx)); line != "" {

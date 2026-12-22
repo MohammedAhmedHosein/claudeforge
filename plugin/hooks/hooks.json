@@ -1,7 +1,7 @@
 {
   "hooks": {
     "SessionStart": [
-      {"matcher": "startup|clear|compact", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook session-start", "timeout": 120}]}
+      {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook session-start", "timeout": 120}]}
     ],
     "UserPromptSubmit": [
       {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook user-prompt-submit", "timeout": 5}]}

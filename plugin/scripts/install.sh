@@ -13,7 +13,9 @@
 #   CLAUDEFORGE_VERSION      release tag to install, e.g. v0.1.0 (default: latest)
 #   CLAUDEFORGE_INSTALL_DIR  where the binary goes (default: ~/.local/bin)
 #   CLAUDEFORGE_NO_SETUP=1   install the binary only
-#   CLAUDEFORGE_BASE_URL     download root for mirrors and tests
+#   CLAUDEFORGE_BASE_URL     download root for mirrors and tests (https; plain http only for localhost)
+#   CLAUDEFORGE_CHECKSUMS_FILE  a local checksums.txt to trust instead of the release's own copy
+#                            (the plugin's launcher passes the one pinned in the plugin)
 #   CLAUDEFORGE_STYLE        plain or fancy (default: fancy in a terminal); NO_COLOR drops colour
 set -eu
 
@@ -58,8 +60,13 @@ die() {
 tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 
 fetch() { # url destination
+  case "$1" in
+    https://*) proto='=https' ;;
+    http://127.0.0.1[:/]* | http://localhost[:/]*) proto='=https,http' ;; # local mirrors and tests
+    *) die "refusing to download over an insecure connection: $1" ;;
+  esac
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --proto '=https,http' --connect-timeout 10 --retry 2 -o "$2" "$1"
+    curl -fsSL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --retry 2 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then
     wget -q -T 20 -O "$2" "$1"
   else
@@ -105,15 +112,27 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT INT TERM
 step 📥 Downloading "$archive"
 fetch "$BASE_URL/$tag/$archive" "$work/$archive" || die "download failed: $BASE_URL/$tag/$archive"
-fetch "$BASE_URL/$tag/checksums.txt" "$work/checksums.txt" || die "could not download checksums.txt"
+pinned="${CLAUDEFORGE_CHECKSUMS_FILE:-}"
+if [ -n "$pinned" ]; then
+  [ -f "$pinned" ] || die "the pinned checksums file $pinned does not exist"
+  cp "$pinned" "$work/checksums.txt"
+else
+  fetch "$BASE_URL/$tag/checksums.txt" "$work/checksums.txt" || die "could not download checksums.txt"
+fi
 
 expected="$(awk -v name="$archive" '$2 == name || $2 == "*" name { print $1 }' "$work/checksums.txt" | head -n 1)"
 [ -n "$expected" ] || die "checksums.txt has no entry for $archive"
 actual="$(sha256 "$work/$archive")"
 [ "$expected" = "$actual" ] || die "checksum mismatch for $archive: refusing to install"
-step 🔐 Verified "SHA-256 checksum matches the release"
+if [ -n "$pinned" ]; then
+  step 🔐 Verified "SHA-256 matches the checksum pinned in the plugin"
+else
+  step 🔐 Verified "SHA-256 checksum matches the release"
+fi
 
-if command -v cosign >/dev/null 2>&1; then
+if [ -n "$pinned" ]; then
+  : # the checksums came with the plugin itself, so the release's signature adds nothing
+elif command -v cosign >/dev/null 2>&1; then
   fetch "$BASE_URL/$tag/checksums.txt.sig" "$work/checksums.txt.sig" && fetch "$BASE_URL/$tag/checksums.txt.pem" "$work/checksums.txt.pem" ||
     die "cosign is installed but the release signature could not be downloaded"
   cosign verify-blob --certificate "$work/checksums.txt.pem" --signature "$work/checksums.txt.sig" \

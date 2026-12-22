@@ -112,3 +112,9 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Added `.goreleaser.yaml` (six platforms, archives, checksums, cosign keyless signing, ghcr.io container image), `.github/workflows/release.yml` (tag-triggered) and `Dockerfile`.
 - Because GitHub Actions cannot start jobs on this account (billing lock), added `scripts/release-local.sh`, which produces the same archive names and contents without signing.
 - Built 0.1.0 locally: six archives plus `checksums.txt`; all six checksums verified; archive layout matches what the installers and `claudeforge update` read; `install.sh` installed from a locally served copy and the binary reported `claudeforge 0.1.0`.
+- Published release v0.1.0 (six archives and checksums) and set the repository description, website and topics. Installed it from GitHub with the public one-liner into a throwaway folder: checksum verified, binary reported 0.1.0, `update --check` read the live release.
+- Updated the user's public profile repository: added ClaudeForge and the public place-picker project to the projects panel (regenerated with the profile's own scripts, checked in a headless-browser render, one text overlap fixed) and a featured ClaudeForge section in the profile README. Private repositories were not listed, read or changed.
+
+## 0.1.1
+- At the user's request, `claudeforge` with no command now starts Claude Code with ClaudeForge, and claude flags pass through (`claudeforge --resume`). Added `start`, a status banner (skipped for `-p` and non-terminal output), Unix process replacement and a Windows fallback that returns claude's exit code.
+- Tests: routing of no arguments, `--resume`, `--resume <id>`, `-c`, `--model opus` and `-- "<prompt>"` to claude, and `--help`, `--version` and commands not starting it; banner content. Ran the real binary against a fake claude (arguments arrived unchanged) and against the real claude (`claudeforge -p ... --model opus` answered).

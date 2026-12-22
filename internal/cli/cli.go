@@ -51,10 +51,15 @@ func Main(args []string, io IO) int {
 	if io.Getenv == nil {
 		io.Getenv = os.Getenv
 	}
-	if len(args) == 0 {
-		if c, ok := commands["ui"]; ok {
-			return c.Run(io, nil)
-		}
+	start, ok := commands["start"]
+	switch {
+	case len(args) == 0 && ok:
+		return start.Run(io, nil) // `claudeforge` starts Claude Code with ClaudeForge
+	case len(args) > 0 && args[0] == "--" && ok:
+		return start.Run(io, args[1:]) // `claudeforge -- "prompt"`
+	case len(args) > 0 && strings.HasPrefix(args[0], "-") && !isOwnFlag(args[0]) && ok:
+		return start.Run(io, args) // `claudeforge --resume`, `--continue`, `--model opus` ...
+	case len(args) == 0:
 		usage(io.Stdout)
 		return ExitOK
 	}
@@ -68,16 +73,28 @@ func Main(args []string, io IO) int {
 	}
 	c, ok := commands[args[0]]
 	if !ok {
-		fmt.Fprintf(io.Stderr, "claudeforge: unknown command %q\n\n", args[0])
+		fmt.Fprintf(io.Stderr, "claudeforge: unknown command %q (to start Claude Code with a prompt: claudeforge -- \"%s\")\n\n", args[0], strings.Join(args, " "))
 		usage(io.Stderr)
 		return ExitUsage
 	}
 	return c.Run(io, args[1:])
 }
 
+func isOwnFlag(a string) bool {
+	switch a {
+	case "-h", "--help", "-v", "--version":
+		return true
+	}
+	return false
+}
+
 func usage(w io.Writer) {
 	fmt.Fprintln(w, "ClaudeForge: an engineering framework for Claude Code.")
-	fmt.Fprintln(w, "\nUsage: claudeforge <command> [options]\n\nCommands:")
+	fmt.Fprintln(w, "\nUsage:")
+	fmt.Fprintln(w, "  claudeforge                     start Claude Code with ClaudeForge")
+	fmt.Fprintln(w, "  claudeforge --resume [id]       resume a conversation (any claude flag passes through: --continue, --model ...)")
+	fmt.Fprintln(w, "  claudeforge -- \"<prompt>\"       start with a prompt")
+	fmt.Fprintln(w, "  claudeforge <command> [options]\n\nCommands:")
 	names := make([]string, 0, len(commands))
 	for name, c := range commands {
 		if !c.Hidden {

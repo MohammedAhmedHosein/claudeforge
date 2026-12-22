@@ -18,7 +18,7 @@ import (
 
 func init() {
 	Register(&Command{Name: "stats", Summary: "token use, cache efficiency, guard decisions and savings from local records", Run: runStats})
-	Register(&Command{Name: "ui", Summary: "interactive dashboard (the default when run without a command)", Run: runUI})
+	Register(&Command{Name: "ui", Summary: "interactive dashboard: sessions, guard decisions, gates and catalog search", Run: runUI})
 }
 
 func report(io IO, days int) (*analytics.Report, error) {

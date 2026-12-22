@@ -34,12 +34,17 @@ irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/insta
 
 The installer downloads one release archive, checks its SHA-256 against `checksums.txt` (and its signature when [cosign](https://github.com/sigstore/cosign) is installed) and refuses to continue on a mismatch. It then backs up your Claude Code configuration, installs the plugin through the official `claude plugin` commands and merges a few permission rules. Prefer to read it first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
 
-Then optionally enable the skill catalog:
+Then start working:
 
 ```sh
-claudeforge catalog update --apply   # download and review the pinned skill catalog
+claudeforge                          # start Claude Code with ClaudeForge
+claudeforge --resume                 # resume a conversation (any claude flag passes through)
+claudeforge ui                       # the dashboard: sessions, guard decisions, gates, catalog search
+claudeforge catalog update --apply   # optional: download and review the pinned skill catalog
 claudeforge doctor                   # check everything
 ```
+
+ClaudeForge is a plugin, so plain `claude` sessions get it too; `claudeforge` is simply the front door.
 
 Requirements: [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog. From source: `go install github.com/MohammedAhmedHosein/claudeforge/cmd/claudeforge@latest && claudeforge install --source <path-to-clone>`.
 
@@ -100,6 +105,7 @@ The start-up cost is paid once per session; a single shortened test run usually 
 
 | Command | What it does |
 |---|---|
+| `claudeforge` / `claudeforge --resume` / `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
 | `claudeforge install` / `uninstall` | Install or remove the integration; both back up first |
 | `claudeforge doctor` / `status` | Check the environment and the integration |
 | `claudeforge gate detect \| run \| baseline \| attest \| report` | Quality gates with the project's own commands |

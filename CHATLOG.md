@@ -57,3 +57,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 14: documentation and release
 - The README quotes only measured numbers and states the per-session token cost alongside the savings.
 - The first release is built locally and published unsigned, and says so; signed releases and the container image come from the release workflow once GitHub Actions is available on the account.
+
+## Release and launcher
+- Published 0.1.0 and featured it on the user's public profile.
+- The user asked for `claudeforge` to open a ClaudeForge session and `claudeforge --resume` to resume one; the launcher passes every claude flag through instead of re-implementing them.

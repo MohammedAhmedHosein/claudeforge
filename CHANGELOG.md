@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-22
+
+### Added
+- `claudeforge` with no command starts Claude Code with ClaudeForge, after a one-line status banner. Claude flags pass through unchanged (`claudeforge --resume`, `--continue`, `--model opus`), and `claudeforge -- "<prompt>"` starts with a prompt. On macOS and Linux the launcher hands the terminal to Claude Code directly.
+
+### Changed
+- The dashboard is now `claudeforge ui` (it was the default with no command).
+
 ## [0.1.0] - 2026-12-22
 
 First release.

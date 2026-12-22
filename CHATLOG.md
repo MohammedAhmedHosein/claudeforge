@@ -61,5 +61,11 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Release and launcher
 - Published 0.1.0 and featured it on the user's public profile.
 - The user asked for `claudeforge` to open a ClaudeForge session and `claudeforge --resume` to resume one; the launcher passes every claude flag through instead of re-implementing them.
+
+## 0.2.0: look and one-line plugin install
+- The user wanted icons in the installer, update and uninstall, ClaudeForge visible inside Claude Code, a one-line plugin install, and `claudeforge` to open a usable session (0.1.0 opened the dashboard).
+- Decided: the status line and spinner settings are added only where the user has none, and uninstall removes them; the plugin launcher downloads only at session start, never in per-tool hooks.
+- Declined: backdating commits so the profile looks active since 2021, which would fabricate history.
+- Next: a more capable dashboard, and better skill selection from the agentic-awesome-skills catalog, measured on a set of real prompts.
 - The user asked for a more powerful, interactive dashboard and an easy setup; both were folded into 0.2.0 so the user updates once.
 - The user's goal: ClaudeForge should bring all of agentic-awesome-skills into one place and pick the right skill for each prompt. Decided: keep the catalog searchable rather than installing about 3,600 skills into Claude Code (each installed skill's description is loaded into every session); include the catalog in the guided setup; skills keep their own names; quarantined and restricted skills stay gated. Skill selection was then measured and improved.

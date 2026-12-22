@@ -1,0 +1,22 @@
+[
+ ["Set up Prometheus alert rules and a Grafana dashboard for API latency", ["prometheus-configuration","prometheus-grafana","grafana-dashboards","prometheus-alert-rule-testing"]],
+ ["Add Sentry error tracking to our backend", ["sentry-automation"]],
+ ["Write row level security policies in Supabase", ["supabase","supabase-postgres-best-practices","supabase-production"]],
+ ["Configure Firebase hosting and Firestore rules for our app", ["firebase","firebase-app-platform"]],
+ ["Package our desktop tool as an Electron app with auto updates", ["electron-development"]],
+ ["Write Vitest unit tests for the date utils", ["vitest-skill"]],
+ ["Add pytest fixtures and parametrized tests for the parser", ["pytest-skill"]],
+ ["Generate an OpenAPI spec from our Express routes", ["openapi-spec-generation","openapi-spec-generator"]],
+ ["Write Cypress tests for the login page", ["cypress-skill"]],
+ ["Create a Helm chart for our worker service", ["helm-chart-scaffolding","helm-charts"]],
+ ["Write landing page copy that converts for our SaaS", ["copywriting","copywriting-psychologist"]],
+ ["Write a LinkedIn post announcing our launch", ["linkedin-post-writer","linkedin-content-generator"]],
+ ["Optimize our YouTube video titles and descriptions for search", ["youtube-seo"]],
+ ["Prepare a quarterly investor update report", ["stakeholder-investor-reports"]],
+ ["Turn these meeting notes into a PRD", ["to-prd"]],
+ ["Build a SvelteKit page with form actions", ["sveltekit"]],
+ ["Design the MongoDB schema for a chat app", ["mongodb"]],
+ ["Write Jest tests for the cart reducer", ["jest-skill"]],
+ ["Migrate our Godot 3 project to Godot 4", ["godot-4-migration"]],
+ ["Set up GitHub Actions caching so CI runs faster", ["github-actions","github-actions-advanced","github-actions-templates"]]
+]

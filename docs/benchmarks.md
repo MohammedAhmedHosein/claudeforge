@@ -42,4 +42,35 @@ Median and 95th percentile over 30 runs each, warm.
 | post-tool-use (record, compress) | 10.9 ms | 14.9 ms |
 | user-prompt-submit (catalog search) | 7.7 to 10.8 ms | 17 to 42 ms |
 
+Since 0.2.0 the plugin's hooks start through `plugin/bin/claudeforge`, a shell launcher. Measured on the same machine over 30 runs, a pre-tool-use hook took 4.9 ms when the program was run directly and 10.4 ms through `sh` and the launcher: about 5.5 ms more per hook.
+
 The first run of a newly downloaded binary can take several hundred milliseconds on macOS while the system checks it.
+
+## Skill selection
+
+`bench/skill-selection/eval.py` sends realistic prompts through the real prompt hook, with the reviewed catalog v23.0.0 active (3,599 approved skills) and no installed skills. Each prompt lists the skills a person would accept.
+
+- `cases.json` (40 prompts) guided the ranking changes.
+- `holdout.json` (20 prompts) was written before the changes; one of its misses later led to the prompt-gate fix, so it is not fully blind.
+- `blind.json` (15 prompts) was written after every change and measured once, with no tuning afterwards. It is the fairest number here.
+- `negatives.json` (7) is small talk that must get no suggestion; `traps.json` (9) are real requests whose ordinary words are also names of unrelated one-word skills (`go`, `post`, `speed`), which must not be suggested.
+
+| Set | Measure | 0.1.1 | 0.2.0 |
+|---|---|---|---|
+| blind (15) | best suggestion is an accepted skill | 60% | 73% |
+| blind (15) | an accepted skill among the suggestions | 73% | 80% |
+| blind (15) | prompts with no suggestion | 4 | 2 |
+| holdout (20) | best suggestion is an accepted skill | 65% | 85% |
+| holdout (20) | an accepted skill among the suggestions | 70% | 90% |
+| cases (40) | best suggestion is an accepted skill | 62% | 82% |
+| cases (40) | an accepted skill among the suggestions | 75% | 87% |
+| small talk (7) | prompts that got a suggestion | 0 | 0 |
+| traps (9) | unrelated one-word skills suggested | 0 | 0 |
+
+About two skills are suggested per prompt, and the hook's median time stays near 13 ms including process start. What changed:
+
+- A skill whose distinctive name words all appear in the prompt scores 1.6 times higher and may be suggested on one shared word at 70% of the floor. Generic words such as expert, pro and patterns do not count, and a one-word name gets this only when it is a technology name that is not also an everyday word (so `mongodb` counts and `go`, `post` or `speed` do not; those get 1.25 times and the normal threshold). An intermediate version without that limit suggested an unrelated one-word skill for 8 of 10 trap prompts.
+- The prompt's words also match their other forms (harden and hardening, migrate and migration) at 0.6 weight.
+- The prompt gate recognises inflected action words (updates, added, building), and treats follow-ups (again, re-run, retry) like small talk.
+
+The answer lists are one person's judgement, so read the numbers as a comparison between versions, not as absolute accuracy.

@@ -3,13 +3,14 @@ package cli
 import (
 	"context"
 	"flag"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/update"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
@@ -30,9 +31,11 @@ func runUpdate(io IO, args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	p := term.New(io.Stdout, io.Getenv)
 	s := update.DefaultSource(io.Getenv)
 	target := *tag
 	if target == "" {
+		p.Step(term.Search, "Checking", "the latest release")
 		latest, err := update.Latest(ctx, s)
 		if err != nil {
 			return Fail(io, "%v", err)
@@ -40,10 +43,17 @@ func runUpdate(io IO, args []string) int {
 		target = latest
 	}
 	current := "v" + version.Version
-	if *check || (*tag == "" && env.AtLeast(current, target) && version.Version != "0.1.0-dev") {
-		fmt.Fprintf(io.Stdout, "Installed %s, latest release %s.\n", current, target)
+	upToDate := env.AtLeast(current, target) && version.Version != "0.1.0-dev"
+	if *check || (*tag == "" && upToDate) {
+		if upToDate {
+			p.Good("Up to date: %s is the latest release", current)
+		} else {
+			p.Step(term.Tag, "Available", "%s (installed %s)", target, current)
+			p.Hint("claudeforge update", "install it")
+		}
 		return ExitOK
 	}
+	p.Step(term.Update, "Updating", "%s → %s", current, target)
 	self, err := os.Executable()
 	if err != nil {
 		return Fail(io, "%v", err)
@@ -58,18 +68,23 @@ func runUpdate(io IO, args []string) int {
 	if err != nil {
 		return Fail(io, "%v", err)
 	}
+	p.Step(term.Download, "Downloaded", "%s", target)
 	if signed {
-		fmt.Fprintln(io.Stdout, "Checksum and signature verified.")
+		p.Step(term.Lock, "Verified", "SHA-256 checksum and signature")
 	} else {
-		fmt.Fprintln(io.Stdout, "Checksum verified (install cosign to also verify the signature).")
+		p.Step(term.Lock, "Verified", "SHA-256 checksum (install cosign to also verify the signature)")
 	}
 	if err := update.Replace(self, binary); err != nil {
 		return Fail(io, "could not replace %s: %v", self, err)
 	}
-	fmt.Fprintf(io.Stdout, "Updated %s to %s. The previous binary is kept; `claudeforge rollback` restores it.\n", self, target)
+	p.Step(term.Package, "Installed", "%s at %s", target, term.Home(self))
+	p.Step(term.Rewind, "Kept", "%s for `claudeforge rollback`", current)
 	if *noSetup {
+		p.Blank()
+		p.Celebrate("Updated to %s", target)
 		return ExitOK
 	}
+	p.Blank()
 	cmd := exec.Command(self, "install")
 	cmd.Stdout, cmd.Stderr = io.Stdout, io.Stderr
 	if err := cmd.Run(); err != nil {
@@ -88,7 +103,8 @@ func runRollback(io IO, args []string) int {
 		return Fail(io, "%v", err)
 	}
 	out, _ := exec.Command(self, "--version").Output()
-	fmt.Fprintf(io.Stdout, "Rolled back: %s", out)
-	fmt.Fprintln(io.Stdout, "Run `claudeforge install` to match the plugin to this version.")
+	p := term.New(io.Stdout, io.Getenv)
+	p.Step(term.Rewind, "Rolled back", "to %s", strings.TrimSpace(string(out)))
+	p.Hint("claudeforge install", "match the plugin to this version")
 	return ExitOK
 }

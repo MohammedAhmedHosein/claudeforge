@@ -14,6 +14,7 @@ import (
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 )
 
 const gateUsage = `usage: claudeforge gate <detect|baseline|run|attest|report> [options]
@@ -176,8 +177,15 @@ func show(io IO, root string, r *gate.Result, asJSON bool) int {
 		stacks = []string{"unknown"}
 	}
 	fmt.Fprintf(io.Stdout, "Stack: %s\n", strings.Join(stacks, "; "))
+	p := term.New(io.Stdout, io.Getenv)
 	for _, g := range append(append([]string{}, gate.CommandGates...), gate.ReviewGates...) {
-		fmt.Fprintf(io.Stdout, "  %-20s %-15s %s\n", gate.Labels[g], r.Gates[g].Status, r.Gates[g].Why)
+		v := r.Gates[g]
+		if !p.Fancy { // Claude reads this form through the Bash tool
+			fmt.Fprintf(io.Stdout, "  %-20s %-15s %s\n", gate.Labels[g], v.Status, v.Why)
+			continue
+		}
+		icon, colour := gateLook(v.Status)
+		fmt.Fprintf(io.Stdout, "  %s %-20s %s %s\n", p.Glyph(icon), gate.Labels[g], p.Paint(colour, fmt.Sprintf("%-15s", v.Status)), p.Dim(v.Why))
 	}
 	for _, run := range r.Runs {
 		if run.Status == gate.Fail {
@@ -186,6 +194,19 @@ func show(io IO, root string, r *gate.Result, asJSON bool) int {
 				fmt.Fprintln(io.Stdout, "  "+line)
 			}
 		}
+	}
+	if p.Fancy {
+		p.Blank()
+		switch code {
+		case 1:
+			p.Bad("PRODUCTION-READY: NO. Failed: %s", strings.Join(failed, ", "))
+		case 2:
+			p.Warn("PRODUCTION-READY: NO. Not verified: %s", strings.Join(unknown, ", "))
+			p.Note("Reviews clear these: ask Claude to run the reviewer agents, which record results with `claudeforge gate attest`.")
+		default:
+			p.Celebrate("PRODUCTION-READY: YES")
+		}
+		return code
 	}
 	switch code {
 	case 1:
@@ -196,4 +217,17 @@ func show(io IO, root string, r *gate.Result, asJSON bool) int {
 		fmt.Fprintln(io.Stdout, "\nPRODUCTION-READY: YES")
 	}
 	return code
+}
+
+// gateLook picks the icon and colour for a gate status.
+func gateLook(status string) (term.Icon, string) {
+	switch status {
+	case gate.Pass:
+		return term.OK, term.Emerald
+	case gate.Fail:
+		return term.Fail, term.Red
+	case gate.Unknown:
+		return term.Warn, term.Amber
+	}
+	return term.Icon{Emoji: "➖", Plain: "-"}, term.Grey
 }

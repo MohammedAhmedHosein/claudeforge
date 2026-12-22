@@ -69,3 +69,21 @@ func TestConcurrentWritersFromSeparateConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSchemaStaysReadableByTheLastRelease(t *testing.T) {
+	// 0.1.x knows 4 migrations and refuses a newer schema; speed indexes must not bump it
+	db, err := Open(filepath.Join(t.TempDir(), "forge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version int
+	db.QueryRow(`SELECT MAX(version) FROM schema_version`).Scan(&version)
+	if version != 4 || len(Migrations) != 4 {
+		t.Fatalf("schema %d with %d migrations: a new migration breaks rollback to 0.1.x; add it only with a release that says so", version, len(Migrations))
+	}
+	var index string
+	if db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'prompts_session'`).Scan(&index); index == "" {
+		t.Fatal("the prompts index was not created")
+	}
+}

@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
 
@@ -28,8 +30,9 @@ func runStart(io IO, args []string) int {
 		return Fail(io, "Claude Code is not installed (no `claude` on PATH); see https://code.claude.com")
 	}
 	if !quiet(args) {
-		fmt.Fprintln(io.Stderr, banner(io))
+		welcome(term.New(io.Stderr, io.Getenv), io)
 	}
+	os.Setenv("CLAUDEFORGE_LAUNCHED", "1") // the session-start hook then skips its own welcome line
 	return launchClaude(path, args, io)
 }
 
@@ -40,17 +43,38 @@ func quiet(args []string) bool {
 			return true
 		}
 	}
+	switch os.Getenv("CLAUDEFORGE_STYLE") {
+	case "plain":
+		return true
+	case "fancy":
+		return false
+	}
 	info, err := os.Stderr.Stat()
 	return err != nil || info.Mode()&os.ModeCharDevice == 0
 }
 
-func banner(io IO) string {
+// welcome prints the ClaudeForge banner: the logo, where the session starts and what is active.
+func welcome(p *term.Printer, io IO) {
+	p.Logo("v"+version.Version, "the engineering framework for Claude Code")
+	fmt.Fprintln(p.Writer(), "  "+strings.Join(statusItems(p, io), "   "))
+	p.Hint("claudeforge ui", "dashboard in another terminal")
+	p.Hint("claudeforge --resume", "continue a conversation")
+	p.Blank()
+}
+
+// statusItems describes the session about to start: project, branch, guard, catalog, history.
+func statusItems(p *term.Printer, io IO) []string {
 	home := env.ForgeHome(io.Getenv)
-	parts := []string{"ClaudeForge " + version.Version}
+	cwd, _ := os.Getwd()
+	root, branch := gitInfo(cwd)
+	items := []string{p.Glyph(term.Folder) + p.Bold(printable(filepath.Base(root), 60))}
+	if branch != "" {
+		items = append(items, p.Glyph(term.Branch)+p.Paint(term.Emerald, branch))
+	}
 	if m, err := setup.LoadManifest(home); err == nil && m != nil {
-		parts = append(parts, "guard on")
+		items = append(items, p.Glyph(term.Shield)+p.Paint(term.Emerald, "guard on"))
 	} else {
-		parts = append(parts, "not set up yet: run `claudeforge install`")
+		items = append(items, p.Glyph(term.Warn)+p.Paint(term.Amber, "not set up yet: run `claudeforge setup`"))
 	}
 	catalog := "catalog off"
 	if db, err := store.Open(store.Path(home)); err == nil {
@@ -59,6 +83,5 @@ func banner(io IO) string {
 		}
 		db.Close()
 	}
-	parts = append(parts, catalog, "history "+history.LoadConfig(home).History.Mode, "dashboard: claudeforge ui")
-	return strings.Join(parts, " · ")
+	return append(items, p.Glyph(term.Books)+catalog, p.Glyph(term.Brain)+"history "+history.LoadConfig(home).History.Mode)
 }

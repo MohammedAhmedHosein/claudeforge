@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 )
 
 // Check is one line of the doctor report.
@@ -28,7 +30,7 @@ func Doctor(r env.Report) []Check {
 	}
 	checks = append(checks, writable("claude config", r.ClaudeDir), writable("claudeforge home", r.ForgeHome))
 	if r.SelfPath == "" {
-		checks = append(checks, Check{"claudeforge on PATH", "warn", "hooks run `claudeforge` by name; add its folder to PATH"})
+		checks = append(checks, Check{"claudeforge on PATH", "warn", "add its folder to PATH to use `claudeforge` and the status line in a terminal; the plugin's launcher also looks in ~/.local/bin and ~/.claudeforge/bin"})
 	} else {
 		checks = append(checks, Check{"claudeforge on PATH", "ok", r.SelfPath})
 	}
@@ -72,20 +74,39 @@ func init() {
 			return ExitUsage
 		}
 		report := env.Detect(io.Getenv)
-		failed := false
+		p := term.New(io.Stdout, io.Getenv)
+		p.Title(term.Doctor, "ClaudeForge doctor")
+		failed, warned := false, false
 		for _, c := range Doctor(report) {
-			mark := map[string]string{"ok": "✔", "warn": "!", "fail": "✘"}[c.Status]
-			fmt.Fprintf(io.Stdout, "%s %-22s %s\n", mark, c.Name, c.Detail)
-			failed = failed || c.Status == "fail"
+			icon, colour := term.OK, term.Emerald
+			switch c.Status {
+			case "warn":
+				icon, colour, warned = term.Warn, term.Amber, true
+			case "fail":
+				icon, colour, failed = term.Fail, term.Red, true
+			}
+			if p.Fancy {
+				fmt.Fprintf(io.Stdout, "  %s %s %s\n", p.Glyph(icon), p.Paint(colour, fmt.Sprintf("%-22s", c.Name)), c.Detail)
+			} else {
+				mark := map[string]string{"ok": "ok", "warn": "!", "fail": "x"}[c.Status]
+				fmt.Fprintf(io.Stdout, "%-2s %-22s %s\n", mark, c.Name, c.Detail)
+			}
 		}
 		tools := make([]string, 0, len(report.Tools))
 		for name := range report.Tools {
 			tools = append(tools, name)
 		}
 		sort.Strings(tools)
-		fmt.Fprintf(io.Stdout, "  optional tools found: %v\n", tools)
-		if failed {
+		p.Step(term.Tools, "Tools found", "%s", strings.Join(tools, ", "))
+		p.Blank()
+		switch {
+		case failed:
+			p.Bad("Something needs fixing: see the lines marked above")
 			return ExitFailure
+		case warned:
+			p.Warn("Working, with warnings above")
+		default:
+			p.Good("Everything looks good")
 		}
 		return ExitOK
 	}})

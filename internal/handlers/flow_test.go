@@ -191,3 +191,26 @@ func TestSessionStartFactsAndEndCleanup(t *testing.T) {
 		t.Fatalf("session state survived the end: %v", out)
 	}
 }
+
+func TestSessionStartMessages(t *testing.T) {
+	run := func(source string, env map[string]string) *hook.Result {
+		ctx := &hook.Context{In: &hook.Input{Source: source}, ForgeHome: t.TempDir(), Getenv: func(k string) string { return env[k] }}
+		r, err := sessionStart(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := run("startup", nil); r == nil || !strings.Contains(r.SystemMessage, "ClaudeForge") || r.AdditionalContext == "" {
+		t.Fatalf("plain claude startup should greet: %+v", r)
+	}
+	if r := run("startup", map[string]string{"CLAUDEFORGE_LAUNCHED": "1"}); r.SystemMessage != "" {
+		t.Fatal("the launcher prints its own banner, so no welcome line")
+	}
+	if r := run("resume", nil); r != nil {
+		t.Fatal("a resumed session already has the workflow")
+	}
+	if r := run("resume", map[string]string{"CLAUDEFORGE_JUST_INSTALLED": "/h/.claudeforge/bin"}); r == nil || !strings.Contains(r.SystemMessage, "/h/.claudeforge/bin") || r.AdditionalContext != "" {
+		t.Fatalf("a first install during a resumed session must still be reported: %+v", r)
+	}
+}

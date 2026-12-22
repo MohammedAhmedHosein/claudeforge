@@ -1,0 +1,17 @@
+[
+ ["Write a Drizzle ORM migration that adds a status column", ["drizzle-orm-expert","drizzle-migration-conflict"]],
+ ["Model our users and posts relations in Prisma", ["prisma-expert"]],
+ ["Write a blog post introduction about remote work tips", ["ai-blog-intro-writer","blog-writing-guide","seo-aeo-blog-writer"]],
+ ["Design a usage-based pricing model for our API product", ["usage-based-pricing","pricing-strategy","pricing"]],
+ ["Fix the failing iOS build and run the tests on the simulator", ["ios-build-and-test","ios-developer","ios-debugger-agent"]],
+ ["Build an Android settings screen with Jetpack Compose", ["android-jetpack-compose-expert","android-dev"]],
+ ["Create dbt models for daily revenue in Snowflake", ["dbt-transformation-patterns","snowflake-development"]],
+ ["Write an Airflow DAG that loads data every night", ["airflow-dag-patterns"]],
+ ["Build a LangGraph agent with a review step before tools run", ["langgraph"]],
+ ["Generate invoices for our customers each month", ["invoices-billing"]],
+ ["Prepare our iOS app for App Store submission", ["ios-appstore-preflight"]],
+ ["Add GraphQL subscriptions for live order updates", ["graphql","graphql-architect"]],
+ ["Set up Terraform for a Google Cloud project with a GKE cluster", ["terraform-gcp","terraform-infrastructure","terraform-module-library"]],
+ ["Write Kubernetes manifests for a Redis cluster", ["k8s-manifest-generator","kubernetes-deployment","redis"]],
+ ["Improve the Core Web Vitals of our Next.js store", ["nextjs-best-practices","nextjs-app-router-patterns","web-performance-optimization"]]
+]

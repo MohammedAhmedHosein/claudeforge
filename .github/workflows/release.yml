@@ -1,37 +1,45 @@
-name: release
+name: sign-release
 
+# Releases are built once with scripts/release-local.sh, which pins their checksums in
+# plugin/checksums.txt (the plugin's launcher trusts only those). Rebuilding here would produce
+# different bytes, so this workflow never builds: it checks that the published checksums.txt is
+# the one pinned in the tagged commit, then signs it with cosign (keyless) and attaches the
+# signature. See RELEASING.md and docs/adr/0009-verified-distribution.md.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag to sign, e.g. v0.2.0"
+        required: true
 
 permissions:
-  contents: write   # create the release
-  packages: write   # push the container image to ghcr.io
-  id-token: write   # keyless cosign signing
+  contents: write  # attach the signature to the release
+  id-token: write  # keyless cosign signing
 
 jobs:
-  release:
+  sign:
+    # The signature's identity is the ref the workflow runs from, and the installers expect
+    # .../release.yml@refs/tags/<tag>, so it must be started from the tag itself:
+    #   gh workflow run sign-release --ref v0.2.0 -f tag=v0.2.0
+    if: github.ref == format('refs/tags/{0}', inputs.tag)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: go test ./...
-      - uses: sigstore/cosign-installer@v3
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          version: "~> v2"
-          args: release --clean
+          ref: ${{ inputs.tag }}
+      - name: The published checksums must be the pinned ones
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$TAG" --pattern checksums.txt --dir release
+          diff -u plugin/checksums.txt release/checksums.txt
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign and attach
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cosign sign-blob --yes release/checksums.txt --output-signature checksums.txt.sig --output-certificate checksums.txt.pem
+          gh release upload "$TAG" checksums.txt.sig checksums.txt.pem --clobber

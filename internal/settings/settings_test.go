@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	str "strings"
 	"testing"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
@@ -138,5 +139,52 @@ func TestSaveKeepsFileMode(t *testing.T) {
 	info, _ := os.Stat(path)
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode changed to %v", info.Mode().Perm())
+	}
+}
+
+func TestDefaultsFillOnlyMissingKeysAndRevertCleanly(t *testing.T) {
+	parsed, err := ojson.Parse([]byte(`{"spinnerVerbs": {"mode": "replace", "verbs": ["Mine"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := parsed.(*ojson.Object)
+	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "claudeforge statusline"}`))
+	verbs, _ := ojson.Parse([]byte(`{"mode": "append", "verbs": ["Forging"]}`))
+	want := Desired{Defaults: map[string]ojson.Value{"statusLine": line, "spinnerVerbs": verbs}}
+	change, err := Apply(doc, want, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := ojson.Marshal(doc)
+	if !str.Contains(string(got), `"claudeforge statusline"`) || !str.Contains(string(got), `"Mine"`) || str.Contains(string(got), "Forging") {
+		t.Fatalf("defaults must fill gaps only: %s", got)
+	}
+	again, err := Apply(doc, want, change) // a reinstall keeps the same result
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Revert(doc, again); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = ojson.Marshal(doc)
+	if str.Contains(string(got), "statusLine") || !str.Contains(string(got), `"Mine"`) {
+		t.Fatalf("revert should drop only what ClaudeForge added: %s", got)
+	}
+}
+
+func TestDefaultsReclaimAnIdenticalLeftover(t *testing.T) {
+	parsed, _ := ojson.Parse([]byte(`{"statusLine": {"type": "command", "command": "claudeforge statusline"}}`))
+	doc := parsed.(*ojson.Object)
+	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "claudeforge statusline"}`))
+	change, err := Apply(doc, Desired{Defaults: map[string]ojson.Value{"statusLine": line}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, owned := change.Values["statusLine"]; !owned {
+		t.Fatal("an identical leftover should be claimed so uninstall removes it")
+	}
+	Revert(doc, change)
+	if _, still := doc.Get("statusLine"); still {
+		t.Fatal("revert left the reclaimed status line")
 	}
 }

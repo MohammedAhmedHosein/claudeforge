@@ -61,3 +61,5 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Release and launcher
 - Published 0.1.0 and featured it on the user's public profile.
 - The user asked for `claudeforge` to open a ClaudeForge session and `claudeforge --resume` to resume one; the launcher passes every claude flag through instead of re-implementing them.
+- The user asked for a more powerful, interactive dashboard and an easy setup; both were folded into 0.2.0 so the user updates once.
+- The user's goal: ClaudeForge should bring all of agentic-awesome-skills into one place and pick the right skill for each prompt. Decided: keep the catalog searchable rather than installing about 3,600 skills into Claude Code (each installed skill's description is loaded into every session); include the catalog in the guided setup; skills keep their own names; quarantined and restricted skills stay gated. Skill selection was then measured and improved.

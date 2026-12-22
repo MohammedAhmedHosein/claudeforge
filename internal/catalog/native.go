@@ -14,6 +14,38 @@ import (
 // NativeSkills are the skills Claude Code already loads: personal, synced and plugin skills (id -> description).
 func NativeSkills(claudeDir string) map[string]string {
 	found := map[string]string{}
+	for _, place := range nativePlaces(claudeDir) {
+		manifests, _ := filepath.Glob(filepath.Join(place, "*", "SKILL.md"))
+		sort.Strings(manifests)
+		for _, manifest := range manifests {
+			id := filepath.Base(filepath.Dir(manifest))
+			if _, seen := found[id]; seen || id == "skill-library" {
+				continue
+			}
+			data, err := os.ReadFile(manifest)
+			if err != nil {
+				continue
+			}
+			meta := Frontmatter(string(data))
+			found[id] = strings.TrimSpace(meta["description"] + " " + meta["when_to_use"])
+		}
+	}
+	return found
+}
+
+// NativeSkillPath returns the SKILL.md of an installed skill, the same one NativeSkills reads.
+func NativeSkillPath(claudeDir, id string) string {
+	for _, place := range nativePlaces(claudeDir) {
+		path := filepath.Join(place, id, "SKILL.md")
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+// nativePlaces are the folders holding installed skills, in priority order.
+func nativePlaces(claudeDir string) []string {
 	places := []string{filepath.Join(claudeDir, "skills")}
 	for _, pattern := range []string{filepath.Join(claudeDir, "skills", "synced", "*"), filepath.Join(claudeDir, "plugins", "synced", "*")} {
 		matches, _ := filepath.Glob(pattern)
@@ -36,23 +68,7 @@ func NativeSkills(claudeDir string) map[string]string {
 			}
 		}
 	}
-	for _, place := range places {
-		manifests, _ := filepath.Glob(filepath.Join(place, "*", "SKILL.md"))
-		sort.Strings(manifests)
-		for _, manifest := range manifests {
-			id := filepath.Base(filepath.Dir(manifest))
-			if _, seen := found[id]; seen || id == "skill-library" {
-				continue
-			}
-			data, err := os.ReadFile(manifest)
-			if err != nil {
-				continue
-			}
-			meta := Frontmatter(string(data))
-			found[id] = strings.TrimSpace(meta["description"] + " " + meta["when_to_use"])
-		}
-	}
-	return found
+	return places
 }
 
 // nativeStamp changes whenever a skill folder or the plugin registry changes.

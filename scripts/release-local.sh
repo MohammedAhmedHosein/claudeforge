@@ -5,6 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 version="${1:?usage: scripts/release-local.sh <version, e.g. 0.1.0>}"
+# the plugin's launcher downloads the release named by plugin.json, so they must agree
+plugin_version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' plugin/.claude-plugin/plugin.json | head -n 1)"
+[ "$plugin_version" = "$version" ] || { echo "plugin.json says $plugin_version, not $version: update it first" >&2; exit 1; }
 commit="$(git rev-parse --short HEAD)"
 date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 out="dist/$version"
@@ -23,4 +26,7 @@ for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 wi
 done
 rm -rf "$out/stage"
 (cd "$out" && shasum -a 256 claudeforge_* > checksums.txt)
+# The plugin's launcher trusts only these pinned checksums: commit this file before tagging.
+cp "$out/checksums.txt" plugin/checksums.txt
+echo "Pinned the checksums in plugin/checksums.txt: commit it, then tag that commit"
 echo "Built $(ls "$out" | wc -l | tr -d ' ') files in $out"

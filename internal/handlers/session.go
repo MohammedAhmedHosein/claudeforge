@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
 
 // Workflow is the engineering workflow the user installed, delivered at session start. It is
@@ -36,14 +37,36 @@ func init() {
 var SessionFacts []func(*hook.Context) string
 
 func sessionStart(ctx *hook.Context) (*hook.Result, error) {
+	if ctx.In.Source == "resume" {
+		// The resumed conversation already holds the workflow; only a fresh install is worth a note.
+		if dir := ctx.Getenv("CLAUDEFORGE_JUST_INSTALLED"); dir != "" {
+			return &hook.Result{SystemMessage: justInstalled(dir)}, nil
+		}
+		return nil, nil
+	}
 	parts := []string{Workflow}
 	for _, fact := range SessionFacts {
 		if line := strings.TrimSpace(fact(ctx)); line != "" {
 			parts = append(parts, line)
 		}
 	}
-	return &hook.Result{AdditionalContext: strings.Join(parts, "\n\n")}, nil
+	result := &hook.Result{AdditionalContext: strings.Join(parts, "\n\n")}
+	if ctx.In.Source == "startup" && ctx.Getenv("CLAUDEFORGE_LAUNCHED") == "" {
+		result.SystemMessage = WelcomeLine // `claudeforge` prints a full banner itself
+	}
+	if dir := ctx.Getenv("CLAUDEFORGE_JUST_INSTALLED"); dir != "" {
+		result.SystemMessage = justInstalled(dir)
+	}
+	return result, nil
 }
+
+func justInstalled(dir string) string {
+	return WelcomeLine + "\n📦 The plugin installed its verified helper program in " + dir +
+		". To use `claudeforge` in your terminal too (banner, dashboard, `claudeforge --resume`), add that folder to PATH or run the one-line installer from the README."
+}
+
+// WelcomeLine is shown to the user when a session starts without the claudeforge launcher.
+var WelcomeLine = "🔨 ClaudeForge " + version.Version + " is on  ·  🔒 guard active  ·  ✅ quality gates ready  ·  💡 run `claudeforge ui` in a terminal for the dashboard"
 
 func init() {
 	SessionFacts = append(SessionFacts, func(ctx *hook.Context) string {

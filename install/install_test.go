@@ -66,7 +66,7 @@ func TestInstallsVerifiedBinaryAndRunsSetup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("installer failed: %v\n%s", err, out)
 	}
-	for _, want := range []string{"checksum verified", "installed claudeforge 9.9.9", "claudeforge 9.9.9 (install)"} {
+	for _, want := range []string{"Verified: SHA-256 checksum matches", "Installed: claudeforge 9.9.9", "claudeforge 9.9.9 (install)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -115,4 +115,12 @@ func TestPowerShellInstaller(t *testing.T) {
 		t.Skip("runs on Windows CI with pwsh")
 	}
 	_ = pwsh // covered by the windows job in .github/workflows/ci.yml
+}
+
+func TestRefusesInsecureDownloadURLs(t *testing.T) {
+	server := release(t, false)
+	_, out, err := runInstaller(t, server, "CLAUDEFORGE_BASE_URL=http://example.com/releases", "CLAUDEFORGE_VERSION=v9.9.9")
+	if err == nil || !strings.Contains(out, "insecure connection") {
+		t.Fatalf("plain http to a remote host must be refused: %v\n%s", err, out)
+	}
 }

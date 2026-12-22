@@ -14,8 +14,9 @@ import (
 var (
 	critical = regexp.MustCompile(`(?i)\b(payments?|billing|checkout|refunds?|stripe|authentication|authorization|oauth|sso|jwt|passwords?|log-?in|sign-?in|rbac|permissions?|encrypt\w*|personal data|pii|gdpr|prod(uction)? (database|db|infra\w*|data|deploy\w*)|deploy\w* (it |this )?to prod\w*|financial|bank\w*|wallet)\b`)
 	advanced = regexp.MustCompile(`(?i)\b(architect\w*|microservices?|refactor (the )?(whole|entire|module|service)|migrations?|schema change|websockets?|sse|webhooks?|real-?time|message queue|kafka|rabbitmq|concurren\w*|race condition|distributed|multi-?tenant|integrat(e|ion) with|zero[- ]downtime|kubernetes|terraform)\b`)
-	work     = regexp.MustCompile(`(?i)\b(add|build|implement|create|make|fix|debug|change|update|refactor|migrate|design|review|optimi[sz]e|improve|secure|test|deploy|integrate|set ?up|write|convert|upgrade|remove|delete|investigate|audit|scale|configure|generate|plan|develop|slow|broken|fails?|failing|error|bug|crash\w*|leak\w*)\b`)
-	small    = regexp.MustCompile(`(?i)\b(typo|grammar|spelling|rename|wording|rephrase|translate this|what is|what does|explain|how do i|thanks|thank you)\b`)
+	// work verbs in any inflection (adds, added, adding, updates), plus symptoms of trouble
+	work  = regexp.MustCompile(`(?i)\b(add|build|built|implement|create|make|made|fix|debug|change|update|refactor|migrate|design|review|optimi[sz]e|improve|secure|test|deploy|integrate|set ?up|write|wrote|written|convert|upgrade|remove|delete|investigate|audit|scale|configure|generate|plan|develop|package|publish|automate|harden|port|slow|broken|fail|failing|error|bug|crash\w*|leak\w*)(s|es|d|ed|ing)?\b`)
+	small = regexp.MustCompile(`(?i)\b(typo|grammar|spelling|rename|wording|rephrase|translate this|what is|what does|explain|how do i|thanks|thank you|again|re-?run|retry)\b`)
 )
 
 // Score floors calibrated on the real catalog (v22.9.0, about 3,600 approved skills) and a

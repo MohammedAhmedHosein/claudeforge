@@ -1,3 +1,5 @@
+# Snapshot builds only (`goreleaser release --snapshot --clean`). Published releases are built by
+# scripts/release-local.sh so their checksums can be pinned in the plugin; see RELEASING.md.
 # GoReleaser configuration: run by .github/workflows/release.yml when a v* tag is pushed.
 version: 2
 project_name: claudeforge

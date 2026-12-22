@@ -13,7 +13,10 @@
 #   CLAUDEFORGE_VERSION      release tag to install, e.g. v0.1.0 (default: latest)
 #   CLAUDEFORGE_INSTALL_DIR  where the binary goes (default: ~/.local/bin)
 #   CLAUDEFORGE_NO_SETUP=1   install the binary only
-#   CLAUDEFORGE_BASE_URL     download root for mirrors and tests
+#   CLAUDEFORGE_BASE_URL     download root for mirrors and tests (https; plain http only for localhost)
+#   CLAUDEFORGE_CHECKSUMS_FILE  a local checksums.txt to trust instead of the release's own copy
+#                            (the plugin's launcher passes the one pinned in the plugin)
+#   CLAUDEFORGE_STYLE        plain or fancy (default: fancy in a terminal); NO_COLOR drops colour
 set -eu
 
 REPO="MohammedAhmedHosein/claudeforge"
@@ -21,14 +24,52 @@ BASE_URL="${CLAUDEFORGE_BASE_URL:-https://github.com/$REPO/releases/download}"
 INSTALL_DIR="${CLAUDEFORGE_INSTALL_DIR:-$HOME/.local/bin}"
 IDENTITY="https://github.com/$REPO/.github/workflows/release.yml@refs/tags/"
 
-say() { printf '%s\n' "claudeforge-install: $*" >&2; }
-die() { say "$*"; exit 1; }
+# Looks: a logo, icons and colour in a terminal; plain lines in logs and pipes.
+if { [ -t 2 ] && [ "${TERM:-}" != dumb ] && [ "${CLAUDEFORGE_STYLE:-}" != plain ]; } || [ "${CLAUDEFORGE_STYLE:-}" = fancy ]; then
+  fancy=1
+else
+  fancy=
+fi
+if [ -n "$fancy" ] && [ -z "${NO_COLOR:-}" ]; then
+  e=$(printf '\033')
+  V="$e[38;5;141m" C="$e[38;5;45m" G="$e[38;5;42m" A="$e[38;5;214m" R="$e[38;5;203m" D="$e[38;5;245m" B="$e[1m" N="$e[0m"
+else
+  V='' C='' G='' A='' R='' D='' B='' N=''
+fi
+
+logo() {
+  [ -n "$fancy" ] || { printf '%s\n' "ClaudeForge installer" >&2; return; }
+  printf '\n  %s%s%s%s%s\n' "$V" '╔═╗┬  ┌─┐┬ ┬┌┬┐┌─┐' "$C" '╔═╗┌─┐┬─┐┌─┐┌─┐' "$N" >&2
+  printf '  %s%s%s%s%s   %s%sinstaller%s\n' "$V" '║  │  ├─┤│ │ ││├┤ ' "$C" '╠╣ │ │├┬┘│ ┬├┤ ' "$N" "$B" "$C" "$N" >&2
+  printf '  %s%s%s%s%s   %sthe engineering framework for Claude Code%s\n\n' "$V" '╚═╝┴─┘┴ ┴└─┘─┴┘└─┘' "$C" '╚  └─┘┴└─└─┘└─┘' "$N" "$D" "$N" >&2
+}
+
+# step <icon> <label> <detail>
+step() {
+  if [ -n "$fancy" ]; then printf '  %s %s%-12s%s %s\n' "$1" "$B" "$2" "$N" "$3" >&2
+  else printf '%s\n' "claudeforge-install: $2: $3" >&2
+  fi
+}
+note() { if [ -n "$fancy" ]; then printf '     %s%s%s\n' "$D" "$*" "$N" >&2; else printf '%s\n' "claudeforge-install:   $*" >&2; fi; }
+die() {
+  if [ -n "$fancy" ]; then printf '  ❌ %sclaudeforge-install: %s%s\n' "$R" "$*" "$N" >&2
+  else printf '%s\n' "claudeforge-install: $*" >&2
+  fi
+  exit 1
+}
+tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 
 fetch() { # url destination
+  case "$1" in
+    *@*) die "refusing a download URL with credentials or an @ in it: $1" ;;
+    https://*) proto='=https' ;;
+    http://127.0.0.1[:/]* | http://localhost[:/]*) proto='=https,http' ;; # local mirrors and tests
+    *) die "refusing to download over an insecure connection: $1" ;;
+  esac
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --proto '=https,http' --retry 2 -o "$2" "$1"
+    curl -fsSL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --speed-limit 1024 --speed-time 30 --max-time 600 --retry 2 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$2" "$1"
+    wget -q -T 20 -O "$2" "$1"
   else
     die "needs curl or wget"
   fi
@@ -41,6 +82,7 @@ sha256() {
   fi
 }
 
+logo
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
@@ -51,6 +93,7 @@ case "$(uname -m)" in
   arm64 | aarch64) arch=arm64 ;;
   *) die "unsupported processor $(uname -m)" ;;
 esac
+step 💻 System "$( [ "$os" = darwin ] && echo macOS || echo Linux ) $arch"
 
 tag="${CLAUDEFORGE_VERSION:-}"
 if [ -z "$tag" ]; then
@@ -62,47 +105,69 @@ if [ -z "$tag" ]; then
   [ -n "$tag" ] || die "could not read the latest release tag"
 fi
 case "$tag" in v[0-9]*) ;; *) die "unexpected release tag '$tag'" ;; esac
+step 🔖 Release "$tag$( [ -z "${CLAUDEFORGE_VERSION:-}" ] && echo ' (latest)')"
 version="${tag#v}"
 archive="claudeforge_${version}_${os}_${arch}.tar.gz"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT INT TERM
-say "downloading $archive ($tag)"
+step 📥 Downloading "$archive"
 fetch "$BASE_URL/$tag/$archive" "$work/$archive" || die "download failed: $BASE_URL/$tag/$archive"
-fetch "$BASE_URL/$tag/checksums.txt" "$work/checksums.txt" || die "could not download checksums.txt"
+pinned="${CLAUDEFORGE_CHECKSUMS_FILE:-}"
+if [ -n "$pinned" ]; then
+  [ -f "$pinned" ] || die "the pinned checksums file $pinned does not exist"
+  cp "$pinned" "$work/checksums.txt"
+else
+  fetch "$BASE_URL/$tag/checksums.txt" "$work/checksums.txt" || die "could not download checksums.txt"
+fi
 
 expected="$(awk -v name="$archive" '$2 == name || $2 == "*" name { print $1 }' "$work/checksums.txt" | head -n 1)"
 [ -n "$expected" ] || die "checksums.txt has no entry for $archive"
 actual="$(sha256 "$work/$archive")"
 [ "$expected" = "$actual" ] || die "checksum mismatch for $archive: refusing to install"
-say "checksum verified"
+if [ -n "$pinned" ]; then
+  step 🔐 Verified "SHA-256 matches the checksum pinned in the plugin"
+else
+  step 🔐 Verified "SHA-256 checksum matches the release"
+fi
 
-if command -v cosign >/dev/null 2>&1; then
+if [ -n "$pinned" ]; then
+  : # the checksums came with the plugin itself, so the release's signature adds nothing
+elif command -v cosign >/dev/null 2>&1; then
   fetch "$BASE_URL/$tag/checksums.txt.sig" "$work/checksums.txt.sig" && fetch "$BASE_URL/$tag/checksums.txt.pem" "$work/checksums.txt.pem" ||
     die "cosign is installed but the release signature could not be downloaded"
   cosign verify-blob --certificate "$work/checksums.txt.pem" --signature "$work/checksums.txt.sig" \
     --certificate-identity "$IDENTITY$tag" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     "$work/checksums.txt" >/dev/null 2>&1 || die "signature verification failed: refusing to install"
-  say "signature verified"
+  step 🔐 Signed "release signature verified with cosign"
 else
-  say "cosign not found: verified the checksum only (install cosign to also verify the signature)"
+  step 🟡 Signature "skipped: cosign is not installed, so only the checksum was verified"
 fi
 
 tar -xzf "$work/$archive" -C "$work" claudeforge || die "the archive has no claudeforge binary"
 mkdir -p "$INSTALL_DIR"
 target="$INSTALL_DIR/claudeforge"
-if [ -f "$target" ]; then cp -p "$target" "$target.previous"; fi
+kept=
+if [ -f "$target" ]; then cp -p "$target" "$target.previous" && kept=1; fi
 cp "$work/claudeforge" "$target.new" && chmod 755 "$target.new" && mv -f "$target.new" "$target"
-say "installed $("$target" --version) to $target"
+step 📦 Installed "$("$target" --version) at $(tilde "$target")"
+[ -z "$kept" ] || step ⏪ Kept "the previous version, for \`claudeforge rollback\`"
 
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
-  *) say "add $INSTALL_DIR to PATH so Claude Code's hooks can find claudeforge, for example:"
-     say "  echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc)" ;;
+  *) step 🔗 PATH "add $(tilde "$INSTALL_DIR") to PATH so your terminal finds claudeforge:"
+     note "echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc), then open a new terminal" ;;
 esac
 
 if [ "${CLAUDEFORGE_NO_SETUP:-}" = "1" ]; then
-  say "skipped setup; run \`claudeforge install\` when ready"
+  step 🎉 Done "skipped connecting to Claude Code; run \`claudeforge install\` when ready"
 else
-  PATH="$INSTALL_DIR:$PATH" "$target" install
+  [ -z "$fancy" ] || printf '\n' >&2
+  # In a terminal, the guided setup asks what to add; `curl | sh` keeps stdin for the script,
+  # so the setup reads the keyboard from /dev/tty. Elsewhere it installs the recommended set.
+  if [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null; then
+    PATH="$INSTALL_DIR:$PATH" "$target" setup </dev/tty
+  else
+    PATH="$INSTALL_DIR:$PATH" "$target" install
+  fi
 fi

@@ -20,6 +20,7 @@ type Doc struct {
 type Hit struct {
 	Score       float64
 	Matched     []string
+	NameMatch   bool // every distinctive word of the skill's name is in the query
 	ID          string
 	Description string
 	Kind        string // "native", "library" or "restricted"
@@ -99,14 +100,31 @@ func Search(db *store.DB, ns, query string, limit int, withRestricted bool) ([]H
 	if len(words) == 0 {
 		return nil, nil
 	}
+	// Other forms of the query's words (harden/hardening, migrate/migration) count at a lower weight.
+	weight := map[string]float64{}
+	for _, w := range words {
+		weight[w] = 1
+	}
+	for _, w := range words {
+		for _, v := range variants(w) {
+			if _, ok := weight[v]; !ok {
+				weight[v] = 0.6
+			}
+		}
+	}
+	terms := make([]string, 0, len(weight))
+	for t := range weight {
+		terms = append(terms, t)
+	}
+	sort.Strings(terms)
 	total, _ := strconv.Atoi(db.Get("search." + ns + ".n"))
 	avg, _ := strconv.ParseFloat(db.Get("search."+ns+".avg"), 64)
 	if total == 0 || avg == 0 {
 		return nil, nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(words)), ",")
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(terms)), ",")
 	args := []any{ns}
-	for _, w := range words {
+	for _, w := range terms {
 		args = append(args, w)
 	}
 	rows, err := db.Query(`SELECT term, COUNT(*) FROM search_terms WHERE ns = ? AND term IN (`+placeholders+`) GROUP BY term`, args...)
@@ -118,7 +136,7 @@ func Search(db *store.DB, ns, query string, limit int, withRestricted bool) ([]H
 		var term string
 		var df int
 		rows.Scan(&term, &df)
-		idf[term] = math.Log(1 + (float64(total)-float64(df)+0.5)/(float64(df)+0.5))
+		idf[term] = math.Log(1+(float64(total)-float64(df)+0.5)/(float64(df)+0.5)) * weight[term]
 	}
 	rows.Close()
 	if len(idf) == 0 {
@@ -140,8 +158,8 @@ func Search(db *store.DB, ns, query string, limit int, withRestricted bool) ([]H
 	}
 	defer result.Close()
 	asked := map[string]bool{}
-	for _, w := range words {
-		asked[w] = true
+	for t := range weight {
+		asked[t] = true
 	}
 	var hits []Hit
 	for result.Next() {
@@ -152,6 +170,7 @@ func Search(db *store.DB, ns, query string, limit int, withRestricted bool) ([]H
 		}
 		h.Matched = strings.Fields(matched.String)
 		last := h.ID[strings.LastIndex(h.ID, "/")+1:]
+		h.Score *= nameBonus(&h, last, asked)
 		for _, t := range Tokens(strings.ReplaceAll(last, "-", " ")) {
 			if tech[t] && !asked[t] {
 				h.Score *= 0.5
@@ -171,7 +190,9 @@ func Search(db *store.DB, ns, query string, limit int, withRestricted bool) ([]H
 }
 
 // Confident keeps hits that score at least floor, share at least two words with the query
-// (or every word of a one-word query), and come within 60% of the best one.
+// (or every word of a one-word query), and come within 60% of the best one. A skill whose
+// distinctive name the query spells out (mongodb, electron, godot migration) needs only one
+// shared word and 70% of the floor.
 func Confident(hits []Hit, query string, floor float64) []Hit {
 	size := len(unique(Tokens(query)))
 	need := 2
@@ -180,7 +201,7 @@ func Confident(hits []Hit, query string, floor float64) []Hit {
 	}
 	var good []Hit
 	for _, h := range hits {
-		if h.Score >= floor && len(unique(h.Matched)) >= need {
+		if (h.Score >= floor && len(unique(h.Matched)) >= need) || (h.NameMatch && h.Score >= floor*0.7) {
 			good = append(good, h)
 		}
 	}
@@ -210,3 +231,79 @@ func unique(words []string) []string {
 
 // String is a compact one-line form of a hit.
 func (h Hit) String() string { return fmt.Sprintf("%-10s %5.1f  %s", h.Kind, h.Score, h.ID) }
+
+// genericName are name words that say little about a skill's subject.
+var genericName = toSet(`pro expert skill pattern best practice development developer dev template advanced guide master
+automation workflow tool helper kit basic fundamental essential setup builder generator manager management engineer engineering
+specialist assistant core starter agent ai complete ultimate modern community official cli`)
+
+// everyday are technology names that are also ordinary English words; as a skill's whole name
+// they are no stronger a signal than any other word.
+var everyday = toSet(`go next swift spring rust unity cursor slack notion effect remix neon expo fp canva`)
+
+// nameBonus rewards a skill whose name the query spells out: 1.6x when every distinctive word of
+// the name is in the query, up to 1.4x for some of them.
+func nameBonus(h *Hit, name string, asked map[string]bool) float64 {
+	var distinctive, covered int
+	only := ""
+	for _, t := range unique(Tokens(strings.NewReplacer("-", " ", "_", " ").Replace(name))) {
+		if genericName[t] {
+			continue
+		}
+		distinctive++
+		only = t
+		if asked[t] {
+			covered++
+		}
+	}
+	switch {
+	case distinctive == 0 || covered == 0:
+		return 1
+	case covered == distinctive && (distinctive > 1 || (tech[only] && !everyday[only])):
+		// a multi-word name (godot 4 migration) or a technology's name (mongodb) is a strong signal
+		h.NameMatch = true
+		return 1.6
+	case covered == distinctive:
+		// a one-word name may be an ordinary word (go, post, speed, commit): a smaller lift and no
+		// relaxed threshold, so "go ahead and implement it" does not summon a skill called go
+		return 1.25
+	}
+	return 1 + 0.4*float64(covered)/float64(distinctive)
+}
+
+// variants are other forms of a word as skill names and descriptions write them.
+func variants(w string) []string {
+	var out []string
+	add := func(v string) {
+		if len(v) > 2 && v != w {
+			out = append(out, v)
+		}
+	}
+	switch {
+	case len(w) > 5 && strings.HasSuffix(w, "ing"):
+		stem := w[:len(w)-3]
+		add(stem)
+		add(stem + "e")
+		if n := len(stem); n > 2 && stem[n-1] == stem[n-2] {
+			add(stem[:n-1])
+		}
+	case len(w) > 4 && strings.HasSuffix(w, "ed"):
+		add(w[:len(w)-2])
+		add(w[:len(w)-1])
+	case len(w) > 6 && strings.HasSuffix(w, "ation"):
+		add(w[:len(w)-5] + "ate")
+		add(w[:len(w)-5] + "e")
+	case len(w) > 4 && strings.HasSuffix(w, "ate"):
+		add(w[:len(w)-1] + "ion")
+	case len(w) > 4 && strings.HasSuffix(w, "ize"):
+		add(w[:len(w)-1] + "ation")
+	}
+	if !strings.HasSuffix(w, "ing") && !strings.HasSuffix(w, "ed") && len(w) > 3 {
+		if strings.HasSuffix(w, "e") {
+			add(w[:len(w)-1] + "ing")
+		} else {
+			add(w + "ing")
+		}
+	}
+	return out
+}

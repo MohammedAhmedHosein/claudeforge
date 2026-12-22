@@ -34,7 +34,7 @@ Pick **one** of the two options below. Each takes about a minute.
 
 ### ⚡ Option 1: Full install (recommended)
 
-One command sets up everything on a fresh computer: it checks for **Claude Code** and **Git**, offers to install whatever is missing (Claude Code with Anthropic's official installer, Git with your system's package manager), then adds the `claudeforge` command, the live dashboard, the status line and the guided setup.
+One command sets up everything on a fresh computer: it checks for **Claude Code** and **Git**, shows exactly what it would run for anything missing (Anthropic's official Claude Code installer; Git through `winget` on Windows, which accepts Git's license, or your package manager on Linux, or Homebrew or Apple's Command Line Tools on macOS) and asks once, then adds the `claudeforge` command, the live dashboard, the status line and the guided setup.
 
 **🪟 Windows**: open **PowerShell** (Start menu → type *PowerShell* → Enter) and paste:
 

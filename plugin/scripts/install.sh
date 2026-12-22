@@ -99,38 +99,40 @@ esac
 step 💻 System "$( [ "$os" = darwin ] && echo macOS || echo Linux ) $arch"
 
 # Prerequisites: Claude Code 2.1.300 or newer, and git for the skill catalog. Missing ones are
-# installed with the user's consent: Claude Code with Anthropic's official installer, git with the
-# system's package manager. Without a terminal to ask, nothing is installed unless CLAUDEFORGE_YES=1.
+# installed with the user's consent, after showing exactly what will run: Claude Code with
+# Anthropic's official installer, git with the system's package manager. Without a terminal to ask,
+# nothing is installed unless CLAUDEFORGE_YES=1. Every program started here reads /dev/null, not
+# stdin: under `curl | sh` stdin is the rest of this script.
 MIN_CLAUDE=2.1.300
 CLAUDE_INSTALLER="${CLAUDEFORGE_CLAUDE_INSTALLER_URL:-https://claude.ai/install.sh}"
 claude_bin() { command -v claude 2>/dev/null || { [ -x "$HOME/.local/bin/claude" ] && printf '%s\n' "$HOME/.local/bin/claude"; }; }
 claude_version() {
   c=$(claude_bin) || return 0
-  "$c" --version 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1
+  "$c" --version </dev/null 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1
 }
 older() { # true when version $1 is older than $2
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]
 }
-install_git() {
-  if command -v brew >/dev/null 2>&1; then brew install git; return; fi
-  if [ "$os" = darwin ]; then
-    xcode-select --install 2>/dev/null || true
-    note "finish the Command Line Tools window that opened, then run this installer again"
-    return 1
-  fi
-  if [ "$(id -u)" = 0 ]; then s=; elif command -v sudo >/dev/null 2>&1; then s=sudo; else return 1; fi
-  if command -v apt-get >/dev/null 2>&1; then $s apt-get update -qq && $s apt-get install -y -qq git
-  elif command -v dnf >/dev/null 2>&1; then $s dnf install -y -q git
-  elif command -v yum >/dev/null 2>&1; then $s yum install -y -q git
-  elif command -v pacman >/dev/null 2>&1; then $s pacman -S --noconfirm --needed git
-  elif command -v zypper >/dev/null 2>&1; then $s zypper --non-interactive install git
-  elif command -v apk >/dev/null 2>&1; then $s apk add git
-  else return 1
+git_works() {
+  # On a Mac without the Command Line Tools, /usr/bin/git is a stub that opens Apple's installer.
+  if [ "$os" = darwin ] && [ "$(command -v git 2>/dev/null)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then return 1; fi
+  git --version </dev/null >/dev/null 2>&1
+}
+git_plan() { # the command that installs git here, from fixed strings only
+  if command -v brew >/dev/null 2>&1; then echo "brew install git"; return; fi
+  if [ "$os" = darwin ]; then echo "xcode-select --install"; return; fi
+  if [ "$(id -u)" = 0 ]; then s=; elif command -v sudo >/dev/null 2>&1; then s="sudo "; else return; fi
+  if command -v apt-get >/dev/null 2>&1; then echo "${s}apt-get update -qq && ${s}env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git"
+  elif command -v dnf >/dev/null 2>&1; then echo "${s}dnf install -y -q git"
+  elif command -v yum >/dev/null 2>&1; then echo "${s}yum install -y -q git"
+  elif command -v pacman >/dev/null 2>&1; then echo "${s}pacman -S --noconfirm --needed git"
+  elif command -v zypper >/dev/null 2>&1; then echo "${s}zypper --non-interactive install git"
+  elif command -v apk >/dev/null 2>&1; then echo "${s}apk add git"
   fi
 }
 claude_ok=1
 if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
-  have_git=; git --version >/dev/null 2>&1 && have_git=1
+  have_git=; git_works && have_git=1
   cv=$(claude_version)
   needs=
   [ -n "$have_git" ] || needs="git"
@@ -141,40 +143,62 @@ if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
     step ✅ Ready "Claude Code $cv and git found"
   else
     step 🧰 Needs "$needs"
+    plan_git=; [ -n "$have_git" ] || plan_git=$(git_plan)
     yes=; [ "${CLAUDEFORGE_YES:-}" = 1 ] && yes=1
-    if [ -z "$yes" ] && [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null; then
-      printf '     Install them now? [Y/n] ' >&2
+    ask=; [ -z "$yes" ] && [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null && ask=1
+    if [ -n "$yes$ask" ]; then
+      note "This will:"
+      if [ -z "$have_git" ]; then
+        if [ "$plan_git" = "xcode-select --install" ]; then note "  git:  open Apple's Command Line Tools installer (finish it, then run this installer again)"
+        elif [ -n "$plan_git" ]; then note "  git:  run: $plan_git"
+        else note "  git:  nothing (no package manager found): install git yourself"
+        fi
+      fi
+      if [ -z "$cv" ]; then note "  Claude Code:  download and run Anthropic's installer from $CLAUDE_INSTALLER (with bash)"
+      elif older "$cv" "$MIN_CLAUDE"; then note "  Claude Code:  run: claude update"
+      fi
+    fi
+    if [ -n "$ask" ]; then
+      printf '     Go ahead? [Y/n] ' >&2
       answer=; read -r answer </dev/tty || answer=n
       case "$answer" in [nN]*) ;; *) yes=1 ;; esac
     fi
     if [ -z "$yes" ]; then
       step ℹ️ Skipped "install them yourself, then run \`claudeforge install\`:"
-      [ -n "$have_git" ] || note "git: your package manager (brew install git, sudo apt install git, ...)"
+      [ -n "$have_git" ] || note "git: ${plan_git:-your package manager (brew install git, sudo apt install git, ...)}"
       [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE" || note "Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (or: claude update)"
     else
       if [ -z "$have_git" ]; then
-        step ⬇️ git "installing with the system package manager"
-        if install_git && git --version >/dev/null 2>&1; then step ✅ git "$(git --version)"
+        if [ -n "$plan_git" ]; then
+          step ⬇️ git "running: $plan_git"
+          sh -c "$plan_git" </dev/null || true
+        fi
+        if git_works; then step ✅ git "$(git --version </dev/null)"
+        elif [ "$plan_git" = "xcode-select --install" ]; then step 🟡 git "finish the Command Line Tools window, then run this installer again (git is needed for the skill catalog)"
         else step 🟡 git "not installed: install git yourself; ClaudeForge works without it except the skill catalog"
         fi
       fi
       if [ -z "$cv" ]; then
-        step ⬇️ Claude "installing Claude Code with Anthropic's installer ($CLAUDE_INSTALLER)"
-        command -v bash >/dev/null 2>&1 || die "Anthropic's Claude Code installer needs bash; install bash, then run this again"
-        ci=$(mktemp "${TMPDIR:-/tmp}/claude-install.XXXXXX")
-        if fetch "$CLAUDE_INSTALLER" "$ci"; then bash "$ci" || true; fi
-        rm -f "$ci"
+        if command -v bash >/dev/null 2>&1; then
+          step ⬇️ Claude "installing Claude Code with Anthropic's installer ($CLAUDE_INSTALLER)"
+          ci=$(mktemp "${TMPDIR:-/tmp}/claude-install.XXXXXX")
+          if fetch "$CLAUDE_INSTALLER" "$ci"; then bash "$ci" </dev/null || true; fi
+          rm -f "$ci"
+        else
+          step 🟡 Claude "Anthropic's installer needs bash, which is missing: install bash, then run this again"
+        fi
       elif older "$cv" "$MIN_CLAUDE"; then
         step 🔄 Claude "updating Claude Code $cv"
-        "$(claude_bin)" update || true
+        "$(claude_bin)" update </dev/null || true
       fi
       PATH="$HOME/.local/bin:$PATH"; export PATH # where Anthropic's installer puts claude
       cv=$(claude_version)
       if [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE"; then step ✅ Claude "Claude Code $cv"
-      else claude_ok=; step 🟡 Claude "Claude Code $MIN_CLAUDE or newer is still missing: see https://code.claude.com/docs/en/setup"
+      else step 🟡 Claude "Claude Code $MIN_CLAUDE or newer is still missing: see https://code.claude.com/docs/en/setup"
       fi
     fi
-    [ -n "$(claude_version)" ] && ! older "$(claude_version)" "$MIN_CLAUDE" || claude_ok=
+    cv=$(claude_version)
+    [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE" || claude_ok=
   fi
 fi
 
@@ -253,6 +277,6 @@ else
   if [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null; then
     PATH="$INSTALL_DIR:$PATH" "$target" setup </dev/tty
   else
-    PATH="$INSTALL_DIR:$PATH" "$target" install
+    PATH="$INSTALL_DIR:$PATH" "$target" install </dev/null
   fi
 fi

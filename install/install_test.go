@@ -147,9 +147,10 @@ func TestRefusesInsecureDownloadURLs(t *testing.T) {
 }
 
 // withClaudeInstaller serves a stand-in for Anthropic's installer that puts claude in ~/.local/bin.
+// It reads all of its input first, as an installer that asks questions might.
 func withClaudeInstaller(t *testing.T) string {
 	t.Helper()
-	script := "#!/bin/bash\nmkdir -p \"$HOME/.local/bin\"\ncat > \"$HOME/.local/bin/claude\" <<'EOF'\n" + fakeClaude + "EOF\nchmod +x \"$HOME/.local/bin/claude\"\n"
+	script := "#!/bin/bash\ncat >/dev/null\nmkdir -p \"$HOME/.local/bin\"\ncat > \"$HOME/.local/bin/claude\" <<'EOF'\n" + fakeClaude + "EOF\nchmod +x \"$HOME/.local/bin/claude\"\n"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(script)) }))
 	t.Cleanup(server.Close)
 	return server.URL + "/install.sh"
@@ -208,5 +209,25 @@ func TestRefusesAnInsecureClaudeInstaller(t *testing.T) {
 	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL=http://example.com/install.sh")
 	if err == nil || !strings.Contains(out, "insecure connection") {
 		t.Fatalf("a plain-http Claude Code installer must be refused: %v\n%s", err, out)
+	}
+}
+
+// Under `curl | sh` the shell reads the rest of the script from stdin: a program the installer starts
+// must not be able to swallow it.
+func TestPipedInstallSurvivesAChildThatReadsStdin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh is for macOS and Linux")
+	}
+	home, bin := machine(t, false)
+	server := release(t, false)
+	script, _ := os.ReadFile("install.sh")
+	cmd := exec.Command("sh")
+	cmd.Stdin = strings.NewReader(string(script))
+	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
+		"CLAUDEFORGE_INSTALL_DIR="+filepath.Join(t.TempDir(), "bin"), "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin",
+		"CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "Installed: claudeforge 9.9.9") || !strings.Contains(string(out), "claudeforge 9.9.9 (install)") {
+		t.Fatalf("the piped installer stopped early: %v\n%s", err, out)
 	}
 }

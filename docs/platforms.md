@@ -5,7 +5,7 @@ ClaudeForge is one static binary per platform (no CGO): macOS, Linux and Windows
 | | macOS / Linux | Windows |
 |---|---|---|
 | Installer | `install/install.sh` (curl or wget, sha256sum or shasum) | `install/install.ps1` (PowerShell 5.1 or 7) |
-| Prerequisites (asked once, then installed) | Claude Code via `https://claude.ai/install.sh`; git via Homebrew, Xcode Command Line Tools or apt, dnf, yum, pacman, zypper or apk | Claude Code via `https://claude.ai/install.ps1` (in a separate PowerShell); Git for Windows via `winget install Git.Git` |
+| Prerequisites (the plan is shown and the user asked once) | Claude Code via `https://claude.ai/install.sh`; git via Homebrew, apt, dnf, yum, pacman, zypper or apk; on a Mac without Homebrew it opens Apple's Command Line Tools installer and asks you to run the installer again | Claude Code via `https://claude.ai/install.ps1` (in a separate PowerShell); Git for Windows via `winget install Git.Git`, which accepts the winget source and Git license agreements; without winget, a link to download Git |
 | Binary | `~/.local/bin/claudeforge` | `%LOCALAPPDATA%\Programs\claudeforge\bin\claudeforge.exe`, added to the user PATH |
 | ClaudeForge data | `~/.claudeforge` | `%USERPROFILE%\.claudeforge` |
 | Claude Code config | `$CLAUDE_CONFIG_DIR` or `~/.claude` | same, under `%USERPROFILE%` |
@@ -27,5 +27,5 @@ Reviewer agents on Windows may run a short list of read-only PowerShell commands
 
 ## Installer prerequisite step: what was verified
 
-- `install.sh`: Go tests with stand-ins for Claude Code, git and Anthropic's installer (ready, installed with consent, left alone without consent, old version updated, insecure installer URL refused).
-- `install.ps1`: run under PowerShell 7.7.1 on macOS against local stand-ins: the same five cases, a URL with quotes refused, and Git missing with no winget. **Not yet run on real Windows**, so the winget path and Windows PowerShell 5.1 are not verified.
+- `install.sh`: Go tests with stand-ins for Claude Code, git and Anthropic's installer (ready, installed with consent, left alone without consent, old version updated, insecure installer URL refused, and a piped `curl | sh` run whose child reads stdin). Syntax checked with sh and dash.
+- `install.ps1`: run under PowerShell 7.7.1 on macOS against local stand-ins: the same cases, a URL with quotes refused, Git missing with no winget, and a `-NonInteractive` console (treated as "no"). **Not yet run on real Windows**, so the winget path and Windows PowerShell 5.1 are not verified.

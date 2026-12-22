@@ -108,9 +108,19 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
   } else {
     Step (Icon 0x1F9F0 '!') 'Needs' ($needs -join ', ')
     $yes = $env:CLAUDEFORGE_YES -eq '1'
-    if (-not $yes -and $Fancy -and -not [Console]::IsInputRedirected -and $env:CLAUDEFORGE_STYLE -ne 'fancy') {
-      $answer = Read-Host '     Install them now? [Y/n]'
-      $yes = $answer -notmatch '^\s*n'
+    $ask = -not $yes -and $Fancy -and -not [Console]::IsInputRedirected -and $env:CLAUDEFORGE_STYLE -ne 'fancy'
+    if ($yes -or $ask) {
+      Write-Host '     This will:'
+      if ($needGit) {
+        if (Get-Command winget -ErrorAction SilentlyContinue) { Write-Host '       Git:          run: winget install --id Git.Git (this accepts the winget source and Git license agreements)' }
+        else { Write-Host '       Git:          nothing (winget is missing): install Git from https://git-scm.com/downloads/win' }
+      }
+      if (-not $claudeVersion) { Write-Host "       Claude Code:  download and run Anthropic's installer from $ClaudeInstaller" }
+      elseif ($claudeVersion -lt $MinClaude) { Write-Host '       Claude Code:  run: claude update' }
+    }
+    if ($ask) {
+      # A console started with -NonInteractive cannot prompt: treat that as "no".
+      try { $answer = Read-Host '     Go ahead? [Y/n]'; $yes = $answer -notmatch '^\s*n' } catch { $yes = $false }
     }
     if (-not $yes) {
       Step (Icon 0x1F4A1 '-') 'Skipped' 'install them yourself, then run `claudeforge install`:'
@@ -129,7 +139,8 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
       if (-not $claudeVersion) {
         Step (Icon 0x1F4E5 '-') 'Claude' "installing Claude Code with Anthropic's installer ($ClaudeInstaller)"
         # A separate PowerShell, so the installer's own exit cannot close this window.
-        $shell = (Get-Process -Id $PID).Path
+        $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } elseif ($OnWindows) { 'pwsh.exe' } else { 'pwsh' }
+        $shell = Join-Path $PSHOME $exe # PowerShell itself, even when an editor or app hosts this script
         try { & $shell -NoProfile -Command { param($u) Invoke-RestMethod -UseBasicParsing -Uri $u | Invoke-Expression } -args $ClaudeInstaller } catch { }
         Update-SessionPath
         if ($OnWindows -and $env:CLAUDEFORGE_NO_PATH -ne '1' -and (Test-Path (Join-Path $ClaudeBin 'claude.exe'))) {

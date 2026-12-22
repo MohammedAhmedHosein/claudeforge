@@ -1,34 +1,34 @@
 {
   "hooks": {
     "SessionStart": [
-      {"matcher": "startup|clear|compact", "hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "session-start"], "timeout": 10}]}
+      {"matcher": "startup|clear|compact", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook session-start", "timeout": 120}]}
     ],
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "user-prompt-submit"], "timeout": 5}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook user-prompt-submit", "timeout": 5}]}
     ],
     "PreToolUse": [
-      {"matcher": "Bash|PowerShell|Write|Edit|NotebookEdit", "hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "pre-tool-use"], "timeout": 10}]}
+      {"matcher": "Bash|PowerShell|Write|Edit|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook pre-tool-use", "timeout": 10}]}
     ],
     "PostToolUse": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "post-tool-use"], "timeout": 20}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook post-tool-use", "timeout": 20}]}
     ],
     "PostToolUseFailure": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "post-tool-use-failure"], "timeout": 10}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook post-tool-use-failure", "timeout": 10}]}
     ],
     "SubagentStart": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "subagent-start"], "timeout": 5}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook subagent-start", "timeout": 5}]}
     ],
     "SubagentStop": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "subagent-stop"], "timeout": 15}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook subagent-stop", "timeout": 15}]}
     ],
     "Stop": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "stop"], "timeout": 15}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook stop", "timeout": 15}]}
     ],
     "TaskCompleted": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "task-completed"], "timeout": 15}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook task-completed", "timeout": 15}]}
     ],
     "SessionEnd": [
-      {"hooks": [{"type": "command", "command": "claudeforge", "args": ["hook", "session-end"], "timeout": 10}]}
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/claudeforge\" hook session-end", "timeout": 10}]}
     ]
   }
 }

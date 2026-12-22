@@ -42,4 +42,6 @@ Median and 95th percentile over 30 runs each, warm.
 | post-tool-use (record, compress) | 10.9 ms | 14.9 ms |
 | user-prompt-submit (catalog search) | 7.7 to 10.8 ms | 17 to 42 ms |
 
+Since 0.2.0 the plugin's hooks start through `plugin/bin/claudeforge`, a shell launcher. Measured on the same machine over 30 runs, a pre-tool-use hook took 4.9 ms when the program was run directly and 10.4 ms through `sh` and the launcher: about 5.5 ms more per hook.
+
 The first run of a newly downloaded binary can take several hundred milliseconds on macOS while the system checks it.

@@ -2,6 +2,19 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- One-line plugin install: `claude plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge`. The plugin's hooks now run `bin/claudeforge`, a launcher that finds the program or, at the first session start, installs the matching release into `~/.claudeforge/bin` through the bundled verifying installer. It never downloads inside per-tool hooks and lets Claude Code carry on when offline.
+- In Claude Code: a ClaudeForge status line (`claudeforge statusline`: project, branch, guard decisions, last quality gate, model, lines changed), forge spinner words and ClaudeForge tips, added by `claudeforge install` only where the user has none, removed by uninstall; `--no-statusline` and `--no-spinner` skip them. Sessions started without the launcher show a ClaudeForge welcome line.
+- `claudeforge <folder>` starts Claude Code in that project.
+- A logo, icons and colour for the installers, the launcher banner, `install`, `update`, `uninstall`, `rollback`, `status`, `doctor` and the gate report. Output to files and pipes stays plain, `NO_COLOR` is honoured, and `CLAUDEFORGE_STYLE=plain|fancy` overrides the detection.
+- `install.ps1` accepts `CLAUDEFORGE_NO_PATH=1`.
+
+### Changed
+- `install.sh` gives up on a download that cannot connect within 10 seconds.
+- Each hook takes about 5.5 ms longer because it starts through the launcher (see docs/benchmarks.md).
+
 ## [0.1.1] - 2026-12-22
 
 ### Added

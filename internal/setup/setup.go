@@ -19,6 +19,7 @@ import (
 	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
 
@@ -38,6 +39,8 @@ type Options struct {
 	ClaudeDir, ForgeHome string
 	Source               string  // marketplace source: GitHub repo, URL or local path
 	ListingBudget        float64 // skillListingBudgetFraction to set; 0 leaves it alone
+	NoStatusLine         bool    // do not add the ClaudeForge status line
+	NoSpinner            bool    // do not add ClaudeForge spinner words and tips
 	Claude               string  // path of the claude binary; default from PATH
 	Out                  io.Writer
 	Env                  []string // environment for claude commands
@@ -58,9 +61,10 @@ type Manifest struct {
 // pluginKeys are the settings keys Claude Code itself writes when a marketplace or plugin is added.
 var pluginKeys = []string{"enabledPlugins", "extraKnownMarketplaces"}
 
-func (o *Options) say(format string, args ...any) {
+// step reports progress through the shared styled printer.
+func (o *Options) step(icon term.Icon, label, format string, args ...any) {
 	if o.Out != nil {
-		fmt.Fprintf(o.Out, format+"\n", args...)
+		term.New(o.Out, nil).Step(icon, label, format, args...)
 	}
 }
 
@@ -197,7 +201,7 @@ func Install(o Options) (*Manifest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("backup failed, nothing was changed: %v", err)
 	}
-	o.say("Backed up the current configuration to %s", saved.Path)
+	o.step(term.Backup, "Backed up", "your Claude Code settings to %s", term.Home(saved.Path))
 
 	present, err := o.hasMarketplace()
 	if err != nil {
@@ -207,12 +211,12 @@ func Install(o Options) (*Manifest, error) {
 		if _, err := o.claude("plugin", "marketplace", "update", Marketplace); err != nil {
 			return nil, err
 		}
-		o.say("Updated the %s marketplace", Marketplace)
+		o.step(term.Store, "Marketplace", "%s refreshed", Marketplace)
 	} else {
 		if _, err := o.claude("plugin", "marketplace", "add", o.Source, "--json"); err != nil {
 			return nil, err
 		}
-		o.say("Added the %s marketplace from %s", Marketplace, o.Source)
+		o.step(term.Store, "Marketplace", "%s added from %s", Marketplace, o.Source)
 	}
 	status, err := o.Status()
 	if err != nil {
@@ -222,7 +226,7 @@ func Install(o Options) (*Manifest, error) {
 		if _, err := o.claude("plugin", "install", PluginID, "--scope", "user", "--json"); err != nil {
 			return nil, err
 		}
-		o.say("Installed the %s plugin", PluginID)
+		o.step(term.Plugin, "Plugin", "%s installed", PluginID)
 	} else {
 		if _, err := o.claude("plugin", "update", PluginID); err != nil {
 			return nil, err
@@ -232,10 +236,11 @@ func Install(o Options) (*Manifest, error) {
 				return nil, err
 			}
 		}
-		o.say("Updated the %s plugin", PluginID)
+		o.step(term.Plugin, "Plugin", "%s up to date", PluginID)
 	}
 
 	want := Rules()
+	want.Defaults = Looks(o.NoStatusLine, o.NoSpinner)
 	if o.ListingBudget > 0 {
 		want.Values = map[string]ojson.Value{"skillListingBudgetFraction": json.Number(fmt.Sprint(o.ListingBudget))}
 	}
@@ -259,7 +264,10 @@ func Install(o Options) (*Manifest, error) {
 	if err := fsutil.WriteAtomic(ManifestPath(o.ForgeHome), data, 0o600); err != nil {
 		return nil, err
 	}
-	o.say("Merged %d permission rules into %s", count(change), settingsPath)
+	o.step(term.Shield, "Guard rules", "%d permission rules merged into %s", count(change), term.Home(settingsPath))
+	if looks := lookNames(change); looks != "" {
+		o.step(term.Sparkle, "In Claude", "%s", looks)
+	}
 	return manifest, nil
 }
 
@@ -289,7 +297,7 @@ func Verify(o Options) []string {
 		problems = append(problems, "disableAllHooks is on in settings.json, so no ClaudeForge hook runs")
 	}
 	if _, err := exec.LookPath("claudeforge"); err != nil {
-		problems = append(problems, "claudeforge is not on PATH, so the plugin's hooks cannot start")
+		problems = append(problems, "claudeforge is not on PATH, so the `claudeforge` command and the status line will not work in new terminals")
 	}
 	return problems
 }
@@ -305,18 +313,18 @@ func Uninstall(o Options, purge bool) error {
 	if err != nil {
 		return fmt.Errorf("backup failed, nothing was changed: %v", err)
 	}
-	o.say("Backed up the current configuration to %s", saved.Path)
+	o.step(term.Backup, "Backed up", "your Claude Code settings to %s", term.Home(saved.Path))
 	if status, err := o.Status(); err == nil && status != nil {
 		if _, err := o.claude("plugin", "uninstall", PluginID, "--scope", "user", "--json"); err != nil {
 			return err
 		}
-		o.say("Removed the %s plugin", PluginID)
+		o.step(term.Broom, "Removed", "the %s plugin", PluginID)
 	}
 	if present, err := o.hasMarketplace(); err == nil && present {
 		if _, err := o.claude("plugin", "marketplace", "remove", Marketplace); err != nil {
 			return err
 		}
-		o.say("Removed the %s marketplace", Marketplace)
+		o.step(term.Broom, "Removed", "the %s marketplace", Marketplace)
 	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
 	if manifest != nil && manifest.Settings != nil {
@@ -337,7 +345,7 @@ func Uninstall(o Options, purge bool) error {
 		if err := settings.Save(settingsPath, doc); err != nil {
 			return err
 		}
-		o.say("Removed ClaudeForge's permission rules from %s", settingsPath)
+		o.step(term.Unlock, "Settings", "ClaudeForge's rules, status line and spinner removed from %s", term.Home(settingsPath))
 	}
 	os.Remove(ManifestPath(o.ForgeHome))
 	if purge {
@@ -347,7 +355,7 @@ func Uninstall(o Options, purge bool) error {
 				os.RemoveAll(filepath.Join(o.ForgeHome, e.Name()))
 			}
 		}
-		o.say("Deleted ClaudeForge's data in %s (backups kept)", o.ForgeHome)
+		o.step(term.Broom, "Deleted", "ClaudeForge's data in %s (backups kept)", term.Home(o.ForgeHome))
 	}
 	return nil
 }

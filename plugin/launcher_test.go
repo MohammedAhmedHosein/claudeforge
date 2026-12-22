@@ -1,0 +1,154 @@
+package plugin_test
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// fakeRelease serves a v9.9.9 release whose "program" echoes its arguments and stdin.
+func fakeRelease(t *testing.T) *httptest.Server {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "v9.9.9")
+	os.MkdirAll(dir, 0o755)
+	name := fmt.Sprintf("claudeforge_9.9.9_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	body := []byte("#!/bin/sh\necho \"downloaded 9.9.9 ($*) stdin=$(cat) just=${CLAUDEFORGE_JUST_INSTALLED:+yes}\"\n")
+	tw.WriteHeader(&tar.Header{Name: "claudeforge", Mode: 0o755, Size: int64(len(body))})
+	tw.Write(body)
+	tw.Close()
+	gz.Close()
+	os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o644)
+	sum := sha256.Sum256(buf.Bytes())
+	os.WriteFile(filepath.Join(dir, "checksums.txt"), []byte(hex.EncodeToString(sum[:])+"  "+name+"\n"), 0o644)
+	server := httptest.NewServer(http.FileServer(http.Dir(filepath.Dir(dir))))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// pluginCopy copies the launcher and bundled installer into a fake plugin of version 9.9.9.
+func pluginCopy(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "claudeforge", "9.9.9")
+	for _, f := range []string{"bin/claudeforge", "scripts/install.sh"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(filepath.Dir(filepath.Join(root, f)), 0o755)
+		os.WriteFile(filepath.Join(root, f), data, 0o755)
+	}
+	os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755)
+	os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name": "claudeforge", "version": "9.9.9"}`), 0o644)
+	return root
+}
+
+func launch(t *testing.T, root, home, pathDirs, baseURL, stdin string, args ...string) (string, error) {
+	cmd := exec.Command(filepath.Join(root, "bin", "claudeforge"), args...)
+	cmd.Env = []string{"HOME=" + home, "PATH=" + pathDirs, "CLAUDEFORGE_BASE_URL=" + baseURL, "CLAUDEFORGE_HOME=" + filepath.Join(home, ".claudeforge")}
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	return out.String() + errOut.String(), err
+}
+
+func unixOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the launcher is a POSIX shell script; Windows runs it through Git Bash")
+	}
+}
+
+func TestLauncherRunsTheProgramOnPathAndSkipsItself(t *testing.T) {
+	unixOnly(t)
+	root, home := pluginCopy(t), t.TempDir()
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "claudeforge"), []byte("#!/bin/sh\necho \"real ($*) stdin=$(cat)\"\n"), 0o755)
+	// the plugin's own bin folder comes first, as on the Bash tool's PATH
+	out, err := launch(t, root, home, filepath.Join(root, "bin")+":"+bin+":/usr/bin:/bin", "http://127.0.0.1:9", `{"x":1}`, "hook", "pre-tool-use")
+	if err != nil || !strings.Contains(out, `real (hook pre-tool-use) stdin={"x":1}`) {
+		t.Fatalf("got %q, %v", out, err)
+	}
+}
+
+func TestLauncherInstallsTheMatchingReleaseOnFirstSessionStart(t *testing.T) {
+	unixOnly(t)
+	root, home := pluginCopy(t), t.TempDir()
+	server := fakeRelease(t)
+	out, err := launch(t, root, home, "/usr/bin:/bin:/usr/sbin:/sbin", server.URL, `{"source":"startup"}`, "hook", "session-start")
+	if err != nil || !strings.Contains(out, `downloaded 9.9.9 (hook session-start) stdin={"source":"startup"} just=yes`) {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err != nil {
+		t.Fatal("not installed into ~/.claudeforge/bin")
+	}
+	// next time it is found without downloading (the server is gone)
+	server.Close()
+	out, err = launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "", "status")
+	if err != nil || !strings.Contains(out, "downloaded 9.9.9 (status)") || strings.Contains(out, "just=yes") {
+		t.Fatalf("second run: %q, %v", out, err)
+	}
+}
+
+func TestLauncherNeverDownloadsInsidePerToolHooks(t *testing.T) {
+	unixOnly(t)
+	root, home := pluginCopy(t), t.TempDir()
+	server := fakeRelease(t)
+	out, err := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "pre-tool-use")
+	if err != nil || out != "" {
+		t.Fatalf("a per-tool hook must pass silently: %q, %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+		t.Fatal("a per-tool hook downloaded the program")
+	}
+}
+
+func TestLauncherOfflineTellsTheUserAndDoesNotBlock(t *testing.T) {
+	unixOnly(t)
+	root, home := pluginCopy(t), t.TempDir()
+	out, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "{}", "hook", "session-start")
+	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not download`) {
+		t.Fatalf("session start offline: %q, %v", out, err)
+	}
+	if _, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "", "gate", "run"); err == nil {
+		t.Fatal("a direct command without the program must fail")
+	}
+}
+
+func TestBundledInstallersMatchThePublishedOnes(t *testing.T) {
+	for _, name := range []string{"install.sh", "install.ps1"} {
+		bundled, _ := os.ReadFile(filepath.Join("scripts", name))
+		published, _ := os.ReadFile(filepath.Join("..", "install", name))
+		if len(published) == 0 || !bytes.Equal(bundled, published) {
+			t.Errorf("plugin/scripts/%s differs from install/%s: copy it again", name, name)
+		}
+	}
+}
+
+func TestPluginVersionMatchesTheNewestChangelogEntry(t *testing.T) {
+	manifest, _ := os.ReadFile(filepath.Join(".claude-plugin", "plugin.json"))
+	changelog, _ := os.ReadFile(filepath.Join("..", "CHANGELOG.md"))
+	var newest string
+	for _, line := range strings.Split(string(changelog), "\n") {
+		if strings.HasPrefix(line, "## [") && !strings.HasPrefix(line, "## [Unreleased") {
+			newest = strings.SplitN(strings.TrimPrefix(line, "## ["), "]", 2)[0]
+			break
+		}
+	}
+	if newest == "" || !strings.Contains(string(manifest), `"version": "`+newest+`"`) {
+		t.Fatalf("plugin.json must carry the newest released version %q (the launcher downloads that release)", newest)
+	}
+}

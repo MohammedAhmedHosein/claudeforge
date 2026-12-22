@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
 
@@ -72,6 +73,14 @@ func Main(args []string, io IO) int {
 		return ExitOK
 	}
 	c, ok := commands[args[0]]
+	if !ok && start != nil {
+		if info, err := os.Stat(args[0]); err == nil && info.IsDir() {
+			if err := os.Chdir(args[0]); err != nil {
+				return Fail(io, "cannot open %s: %v", args[0], err)
+			}
+			return start.Run(io, args[1:]) // `claudeforge ~/my-project [claude flags]`
+		}
+	}
 	if !ok {
 		fmt.Fprintf(io.Stderr, "claudeforge: unknown command %q (to start Claude Code with a prompt: claudeforge -- \"%s\")\n\n", args[0], strings.Join(args, " "))
 		usage(io.Stderr)
@@ -92,6 +101,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "ClaudeForge: an engineering framework for Claude Code.")
 	fmt.Fprintln(w, "\nUsage:")
 	fmt.Fprintln(w, "  claudeforge                     start Claude Code with ClaudeForge")
+	fmt.Fprintln(w, "  claudeforge <folder>            start it in that project folder")
 	fmt.Fprintln(w, "  claudeforge --resume [id]       resume a conversation (any claude flag passes through: --continue, --model ...)")
 	fmt.Fprintln(w, "  claudeforge -- \"<prompt>\"       start with a prompt")
 	fmt.Fprintln(w, "  claudeforge <command> [options]\n\nCommands:")
@@ -130,6 +140,11 @@ func Parse(flags *flag.FlagSet, args []string) ([]string, error) {
 
 // Fail prints an error in the standard form and returns ExitFailure.
 func Fail(io IO, format string, args ...any) int {
-	fmt.Fprintf(io.Stderr, "claudeforge: "+strings.TrimSuffix(format, "\n")+"\n", args...)
+	msg := fmt.Sprintf(strings.TrimSuffix(format, "\n"), args...)
+	if p := term.New(io.Stderr, io.Getenv); p.Fancy {
+		fmt.Fprintf(io.Stderr, "  %s %s\n", p.Glyph(term.Fail), p.Paint(term.Red, "claudeforge: "+msg))
+		return ExitFailure
+	}
+	fmt.Fprintln(io.Stderr, "claudeforge: "+msg)
 	return ExitFailure
 }

@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 )
 
 func TestClaudeforgeStartsClaudeAndPassesFlagsThrough(t *testing.T) {
@@ -55,17 +57,43 @@ func TestClaudeforgeStartsClaudeAndPassesFlagsThrough(t *testing.T) {
 	}
 }
 
-func TestBanner(t *testing.T) {
+func TestWelcome(t *testing.T) {
 	home := t.TempDir()
-	text := banner(IO{Getenv: func(k string) string {
+	var b bytes.Buffer
+	p := term.New(&b, func(string) string { return "" })
+	welcome(p, IO{Getenv: func(k string) string {
 		if k == "CLAUDEFORGE_HOME" {
 			return home
 		}
 		return ""
 	}})
-	for _, want := range []string{"ClaudeForge", "not set up yet", "catalog off", "history metadata", "claudeforge ui"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("banner lacks %q: %s", want, text)
+	for _, want := range []string{"ClaudeForge v", "not set up yet", "catalog off", "history metadata", "claudeforge ui", "claudeforge --resume"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("welcome lacks %q:\n%s", want, b.String())
 		}
+	}
+}
+
+func TestClaudeforgeOpensAProjectFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a fake claude")
+	}
+	bin, project := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	back, _ := os.Getwd()
+	defer os.Chdir(back)
+	var cwd string
+	var got []string
+	launchClaude = func(path string, args []string, io IO) int {
+		cwd, _ = os.Getwd()
+		got = args
+		return 0
+	}
+	defer func() { launchClaude = execClaude }()
+	code := Main([]string{project, "--resume"}, IO{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Getenv: func(string) string { return "" }})
+	want, _ := filepath.EvalSymlinks(project)
+	if real, _ := filepath.EvalSymlinks(cwd); code != 0 || real != want || strings.Join(got, " ") != "--resume" {
+		t.Fatalf("code %d, started in %q (want %q) with %v", code, cwd, want, got)
 	}
 }

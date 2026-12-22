@@ -8,6 +8,7 @@ import (
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 
 	_ "github.com/MohammedAhmedHosein/claudeforge/internal/handlers" // registers hook handlers
 )
@@ -30,26 +31,45 @@ func runInstall(io IO, args []string) int {
 	flags.SetOutput(io.Stderr)
 	source := flags.String("source", io.Getenv("CLAUDEFORGE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
 	budget := flags.Float64("listing-budget", 0, "set skillListingBudgetFraction, e.g. 0.005 (0 leaves it alone)")
+	noStatusLine := flags.Bool("no-statusline", false, "do not add the ClaudeForge status line to Claude Code")
+	noSpinner := flags.Bool("no-spinner", false, "do not add ClaudeForge spinner words and tips")
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
 	}
+	p := term.New(io.Stdout, io.Getenv)
 	report := env.Detect(io.Getenv)
 	if report.ClaudePath == "" || !env.AtLeast(report.ClaudeVersion, env.MinClaude) {
 		return Fail(io, "Claude Code %s or newer is required (found %q); run `claudeforge doctor`", env.MinClaude, report.ClaudeVersion)
 	}
+	p.Title(term.Plugin, "Connecting ClaudeForge to Claude Code %s", report.ClaudeVersion)
 	o := setup.Defaults(io.Getenv)
 	o.Source, o.ListingBudget, o.Out, o.Claude = *source, *budget, io.Stdout, report.ClaudePath
+	o.NoStatusLine, o.NoSpinner = *noStatusLine, *noSpinner
 	if _, err := setup.Install(o); err != nil {
 		return Fail(io, "install stopped: %v", err)
 	}
 	problems := setup.Verify(o)
-	for _, p := range problems {
-		fmt.Fprintln(io.Stdout, "! "+p)
-	}
 	if len(problems) == 0 {
-		fmt.Fprintln(io.Stdout, "ClaudeForge is installed. New Claude Code sessions use it; `claudeforge doctor` checks it any time.")
+		p.Step(term.Doctor, "Health", "all checks passed")
 	}
+	for _, problem := range problems {
+		p.Warn("%s", problem)
+	}
+	p.Blank()
+	p.Celebrate("ClaudeForge is ready!")
+	p.Blank()
+	nextSteps(p)
 	return ExitOK
+}
+
+// nextSteps lists the commands a new user wants first.
+func nextSteps(p *term.Printer) {
+	p.Hint("claudeforge", "start Claude Code with ClaudeForge here")
+	p.Hint("claudeforge ~/my-project", "open a project")
+	p.Hint("claudeforge --resume", "continue a conversation")
+	p.Hint("claudeforge ui", "dashboard: sessions, guard, gates, catalog")
+	p.Hint("claudeforge doctor", "check everything")
+	p.Blank()
 }
 
 func runUninstall(io IO, args []string) int {
@@ -60,32 +80,42 @@ func runUninstall(io IO, args []string) int {
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
 	}
+	p := term.New(io.Stdout, io.Getenv)
 	if !*yes {
-		fmt.Fprintln(io.Stdout, "This removes the ClaudeForge plugin and marketplace and the permission rules it added, after a backup.")
+		p.Title(term.Broom, "Uninstall ClaudeForge")
+		p.Note("After a backup, this removes:")
+		p.Note("  • the claudeforge plugin and its marketplace")
+		p.Note("  • the permission rules, status line and spinner words ClaudeForge added to your settings")
 		if *purge {
-			fmt.Fprintln(io.Stdout, "It also deletes ClaudeForge's local data (history, catalog, saved outputs).")
+			p.Note("  • ClaudeForge's local data: history, catalog and saved outputs")
 		}
-		fmt.Fprintln(io.Stdout, "Nothing was changed. Repeat with --yes to do it.")
+		p.Warn("Nothing was changed. Repeat with --yes to do it.")
+		p.Hint("claudeforge uninstall --yes", "uninstall now")
 		return ExitOK
 	}
+	p.Title(term.Broom, "Removing ClaudeForge from Claude Code")
 	o := setup.Defaults(io.Getenv)
 	o.Out = io.Stdout
 	if err := setup.Uninstall(o, *purge); err != nil {
 		return Fail(io, "uninstall stopped: %v", err)
 	}
-	fmt.Fprintf(io.Stdout, "Uninstalled. The binary itself is still at %s; delete it to finish.\n", self())
+	p.Blank()
+	p.Title(term.Wave, "ClaudeForge is uninstalled. Its changes to your Claude Code settings are undone.")
+	p.Hint("rm "+self(), "remove the program too")
+	p.Blank()
 	return ExitOK
 }
 
 func runStatus(io IO, args []string) int {
+	p := term.New(io.Stdout, io.Getenv)
 	o := setup.Defaults(io.Getenv)
 	problems := setup.Verify(o)
 	if len(problems) == 0 {
-		fmt.Fprintln(io.Stdout, "ClaudeForge integration: healthy")
+		p.Good("ClaudeForge integration: healthy")
 		return ExitOK
 	}
-	for _, p := range problems {
-		fmt.Fprintln(io.Stdout, "! "+p)
+	for _, problem := range problems {
+		p.Warn("%s", problem)
 	}
 	return ExitFailure
 }

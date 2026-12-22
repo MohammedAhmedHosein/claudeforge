@@ -5,6 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 version="${1:?usage: scripts/release-local.sh <version, e.g. 0.1.0>}"
+# the plugin's launcher downloads the release named by plugin.json, so they must agree
+plugin_version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' plugin/.claude-plugin/plugin.json | head -n 1)"
+[ "$plugin_version" = "$version" ] || { echo "plugin.json says $plugin_version, not $version: update it first" >&2; exit 1; }
 commit="$(git rev-parse --short HEAD)"
 date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 out="dist/$version"

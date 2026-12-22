@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
@@ -17,6 +18,9 @@ import (
 type Desired struct {
 	Permissions map[string][]string    // "allow", "ask", "deny" -> rules
 	Values      map[string]ojson.Value // top-level keys, for example skillListingBudgetFraction
+	// Defaults are top-level keys set only when the user has none, such as statusLine; a value
+	// the user already has is never replaced.
+	Defaults map[string]ojson.Value
 }
 
 // Change records what Apply did.
@@ -97,7 +101,8 @@ func Apply(doc *ojson.Object, want Desired, prev *Change) (*Change, error) {
 			perms.Set(kind, toValues(list))
 		}
 	}
-	for key, value := range want.Values {
+	for _, key := range sortedKeys(want.Values) { // sorted, so a reinstall writes the same file
+		value := want.Values[key]
 		old := json.RawMessage("null")
 		if v, ok := doc.Get(key); ok {
 			data, err := ojson.Marshal(v)
@@ -111,6 +116,18 @@ func Apply(doc *ojson.Object, want Desired, prev *Change) (*Change, error) {
 			return nil, err
 		}
 		change.Values[key] = ValueChange{Old: old, New: trim(data)}
+		doc.Set(key, value)
+	}
+	for _, key := range sortedKeys(want.Defaults) {
+		value := want.Defaults[key]
+		if _, taken := doc.Get(key); taken {
+			continue
+		}
+		data, err := ojson.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		change.Values[key] = ValueChange{Old: json.RawMessage("null"), New: trim(data)}
 		doc.Set(key, value)
 	}
 	return change, nil
@@ -158,7 +175,8 @@ func Revert(doc *ojson.Object, change *Change) error {
 			continue
 		}
 		data, _ := ojson.Marshal(current)
-		if string(trim(data)) != string(vc.New) {
+		// both sides normalised: the manifest stores vc.New re-indented by json.MarshalIndent
+		if string(trim(data)) != string(trim(vc.New)) {
 			continue // the user changed it after install
 		}
 		if string(vc.Old) == "null" {
@@ -246,4 +264,13 @@ func plain(v ojson.Value) any {
 		return out
 	}
 	return v
+}
+
+func sortedKeys(m map[string]ojson.Value) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

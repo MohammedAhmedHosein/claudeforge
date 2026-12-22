@@ -20,13 +20,21 @@ It is a native Claude Code plugin plus one small Go binary. It uses your existin
 
 ## Install
 
-**macOS and Linux**
+**As a Claude Code plugin, in one line** (hooks, agents, skills, guard and gates)
+
+```sh
+claude plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge
+```
+
+Or from inside Claude Code: `/plugin install claudeforge --marketplace MohammedAhmedHosein/claudeforge`. On the first session start the plugin downloads the `claudeforge` program that matches it into `~/.claudeforge/bin`, verified against the release checksums, and changes nothing else. For the terminal command, the status line and the extra permission rules, use the full install below.
+
+**Full install, macOS and Linux**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh
 ```
 
-**Windows (PowerShell)**
+**Full install, Windows (PowerShell)**
 
 ```powershell
 irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
@@ -37,14 +45,15 @@ The installer downloads one release archive, checks its SHA-256 against `checksu
 Then start working:
 
 ```sh
-claudeforge                          # start Claude Code with ClaudeForge
+claudeforge                          # start Claude Code with ClaudeForge in this folder
+claudeforge ~/my-project             # ...or in a project folder
 claudeforge --resume                 # resume a conversation (any claude flag passes through)
 claudeforge ui                       # the dashboard: sessions, guard decisions, gates, catalog search
 claudeforge catalog update --apply   # optional: download and review the pinned skill catalog
 claudeforge doctor                   # check everything
 ```
 
-ClaudeForge is a plugin, so plain `claude` sessions get it too; `claudeforge` is simply the front door.
+ClaudeForge is a plugin, so plain `claude` sessions get it too; `claudeforge` is simply the front door, with a banner showing the project, branch, guard, catalog and history state. Inside Claude Code, the full install adds a ClaudeForge status line (project, branch, guard decisions this session, last quality gate, model, lines changed), forge-themed spinner words and ClaudeForge tips, but only where you have none of your own; `--no-statusline` and `--no-spinner` skip them, and uninstall removes them.
 
 Requirements: [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog. From source: `go install github.com/MohammedAhmedHosein/claudeforge/cmd/claudeforge@latest && claudeforge install --source <path-to-clone>`.
 
@@ -105,7 +114,7 @@ The start-up cost is paid once per session; a single shortened test run usually 
 
 | Command | What it does |
 |---|---|
-| `claudeforge` / `claudeforge --resume` / `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
+| `claudeforge` / `claudeforge <folder>` / `claudeforge --resume` / `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
 | `claudeforge install` / `uninstall` | Install or remove the integration; both back up first |
 | `claudeforge doctor` / `status` | Check the environment and the integration |
 | `claudeforge gate detect \| run \| baseline \| attest \| report` | Quality gates with the project's own commands |

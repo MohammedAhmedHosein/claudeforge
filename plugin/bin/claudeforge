@@ -1,0 +1,98 @@
+#!/bin/sh
+# ClaudeForge plugin launcher.
+#
+# The plugin's hooks and Claude's Bash tool run this script. It starts the claudeforge program:
+# the one named by CLAUDEFORGE_BIN, the first on PATH, or the one in ~/.local/bin or
+# ~/.claudeforge/bin. When there is none (after a plugin-only install), it installs the release
+# that matches this plugin into ~/.claudeforge/bin with the bundled installer, which verifies the
+# SHA-256 checksum (and the signature when cosign is installed). It changes nothing else: not
+# PATH, not settings. If that is impossible (offline), hooks let Claude Code carry on and the
+# first session says so.
+set -u
+self=$0
+root=${self%/*}
+root=${root%/*}
+forge_home=${CLAUDEFORGE_HOME:-$HOME/.claudeforge}
+exe=claudeforge
+windows=
+case "${OS:-}" in Windows_NT) exe=claudeforge.exe windows=1 ;; esac
+
+found=
+pick() { # a usable program that is not this script
+  if [ -f "$1" ] && [ -x "$1" ] && ! [ "$1" -ef "$self" ]; then found=$1; return 0; fi
+  return 1
+}
+[ -z "${CLAUDEFORGE_BIN:-}" ] || pick "$CLAUDEFORGE_BIN" || true
+if [ -z "$found" ]; then
+  set -f
+  old_ifs=$IFS
+  IFS=:
+  for dir in $PATH; do
+    [ -n "$dir" ] && pick "$dir/$exe" && break
+  done
+  IFS=$old_ifs
+  set +f
+fi
+[ -n "$found" ] || pick "$HOME/.local/bin/$exe" || pick "$forge_home/bin/$exe" || true
+
+# Downloads happen only at session start or when a person runs the command, never inside the
+# short per-tool hooks, so an offline machine is not slowed down.
+may_download=1
+if [ "${1:-}" = hook ] && [ "${2:-}" != session-start ]; then may_download=; fi
+
+plugin_version() {
+  sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json" | head -n 1
+}
+
+# bootstrap installs the release matching this plugin into $forge_home/bin.
+bootstrap() {
+  version=$(plugin_version)
+  [ -n "$version" ] || return 1
+  mkdir -p "$forge_home/bin" 2>/dev/null || return 1
+  lock="$forge_home/bin/.installing"
+  if ! mkdir "$lock" 2>/dev/null; then
+    # another hook is installing right now; a lock older than five minutes is stale
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +5 2>/dev/null)" ] || return 1
+    rm -rf "$lock" && mkdir "$lock" 2>/dev/null || return 1
+  fi
+  if [ -n "$windows" ]; then
+    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" CLAUDEFORGE_NO_SETUP=1 \
+      CLAUDEFORGE_NO_PATH=1 CLAUDEFORGE_STYLE=plain \
+      powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" </dev/null >&2
+  else
+    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$forge_home/bin" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_STYLE=plain \
+      sh "$root/scripts/install.sh" </dev/null >&2
+  fi
+  status=$?
+  rmdir "$lock" 2>/dev/null
+  [ "$status" -eq 0 ] && printf '%s\n' "$version" >"$forge_home/bin/.plugin-version"
+  return "$status"
+}
+
+# A program this launcher installed follows the plugin's version when the plugin is updated.
+if [ -n "$may_download" ] && [ -n "$found" ] && [ "$found" = "$forge_home/bin/$exe" ] && [ -f "$forge_home/bin/.plugin-version" ]; then
+  read -r have <"$forge_home/bin/.plugin-version" || have=
+  case "$root" in
+    */"$have") ;; # Claude Code keeps each plugin version in a folder named after it
+    *) want=$(plugin_version)
+       if [ -n "$want" ] && [ "$want" != "$have" ]; then bootstrap || true; fi ;;
+  esac
+fi
+
+if [ -z "$found" ] && [ -n "$may_download" ] && bootstrap; then
+  found="$forge_home/bin/$exe"
+  CLAUDEFORGE_JUST_INSTALLED="$forge_home/bin"
+  export CLAUDEFORGE_JUST_INSTALLED
+fi
+
+if [ -z "$found" ] || ! [ -x "$found" ]; then
+  if [ "${1:-}" = hook ]; then
+    if [ "${2:-}" = session-start ]; then
+      printf '%s\n' '{"systemMessage":"ClaudeForge could not download its helper program (offline?), so its guard and checks are off in this session. It tries again next session, or install it now: curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh"}'
+    fi
+    exit 0 # never block Claude Code because the helper is missing
+  fi
+  echo "claudeforge: the claudeforge program is not installed and could not be downloaded; see https://github.com/MohammedAhmedHosein/claudeforge#install" >&2
+  exit 1
+fi
+exec "$found" "$@"

@@ -61,12 +61,13 @@ tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' 
 
 fetch() { # url destination
   case "$1" in
+    *@*) die "refusing a download URL with credentials or an @ in it: $1" ;;
     https://*) proto='=https' ;;
     http://127.0.0.1[:/]* | http://localhost[:/]*) proto='=https,http' ;; # local mirrors and tests
     *) die "refusing to download over an insecure connection: $1" ;;
   esac
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --retry 2 -o "$2" "$1"
+    curl -fsSL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --speed-limit 1024 --speed-time 30 --max-time 600 --retry 2 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then
     wget -q -T 20 -O "$2" "$1"
   else

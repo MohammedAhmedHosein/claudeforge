@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -129,7 +130,7 @@ func TestLauncherOfflineTellsTheUserAndDoesNotBlock(t *testing.T) {
 	unixOnly(t)
 	root, home := pluginCopy(t), t.TempDir()
 	out, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "{}", "hook", "session-start")
-	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not install its helper program (`) || !strings.Contains(out, "install.log") {
+	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not start its helper program (`) || !strings.Contains(out, "install.log") {
 		t.Fatalf("session start offline: %q, %v", out, err)
 	}
 	if _, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "", "gate", "run"); err == nil {
@@ -216,5 +217,47 @@ func TestLauncherDoesNotLoopThroughAnotherLauncher(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("two launchers on PATH kept starting each other")
+	}
+}
+
+func TestLauncherNoticeIsValidJSONOncePerHourAndStatusLineNeverDownloads(t *testing.T) {
+	unixOnly(t)
+	server := fakeRelease(t)
+	root, home := pluginCopy(t), t.TempDir()
+	out, _ := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "statusline")
+	if !strings.Contains(out, "helper not installed") {
+		t.Fatalf("status line: %q", out)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+		t.Fatal("the status line downloaded the program")
+	}
+	// a reason with quotes and backslashes, as a Windows path would have
+	os.MkdirAll(filepath.Join(home, ".claudeforge", "bin"), 0o755)
+	os.WriteFile(filepath.Join(home, ".claudeforge", "bin", "install.log"), []byte("cannot write C:\\Users\\x \"here\"\n"), 0o644)
+	out, _ = launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "user-prompt-submit")
+	var msg map[string]string
+	if err := json.Unmarshal([]byte(out), &msg); err != nil || !strings.Contains(msg["systemMessage"], `C:\Users\x "here"`) {
+		t.Fatalf("notice is not valid JSON or lost the reason: %q (%v)", out, err)
+	}
+	if again, _ := launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "user-prompt-submit"); again != "" {
+		t.Fatalf("the notice repeated within the hour: %q", again)
+	}
+}
+
+func TestPinnedChecksumsMatchThePluginVersion(t *testing.T) {
+	manifest, _ := os.ReadFile(filepath.Join(".claude-plugin", "plugin.json"))
+	var plugin struct{ Version string }
+	if err := json.Unmarshal(manifest, &plugin); err != nil || plugin.Version == "" {
+		t.Fatalf("plugin.json: %v", err)
+	}
+	pinned, err := os.ReadFile("checksums.txt")
+	if err != nil {
+		t.Fatalf("plugin/checksums.txt is missing: build the release with scripts/release-local.sh %s and commit it (RELEASING.md)", plugin.Version)
+	}
+	for _, target := range []string{"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip"} {
+		name := "claudeforge_" + plugin.Version + "_" + target
+		if !strings.Contains(string(pinned), "  "+name+"\n") {
+			t.Errorf("plugin/checksums.txt has no entry for %s", name)
+		}
 	}
 }

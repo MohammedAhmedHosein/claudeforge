@@ -20,4 +20,4 @@ See [docs/threat-model.md](docs/threat-model.md).
 
 ## Release integrity
 
-Release archives are listed in `checksums.txt`. The installers and `claudeforge update` refuse an archive whose SHA-256 does not match. Releases built by the release workflow also sign `checksums.txt` with cosign (keyless, GitHub OIDC); when cosign is installed, the installers verify that signature too. Releases built outside that workflow say so in their notes.
+Release archives are listed in `checksums.txt`. The installers and `claudeforge update` refuse an archive whose SHA-256 does not match. The same checksums are pinned in the plugin (`plugin/checksums.txt`), and the plugin installs its program only when the download matches them. Releases are built once by a maintainer (RELEASING.md); the `sign-release` workflow adds a cosign signature (keyless, GitHub OIDC) to `checksums.txt` after checking it equals the pinned copy, and when cosign is installed the installers verify that signature too. Release notes say whether a release is signed.

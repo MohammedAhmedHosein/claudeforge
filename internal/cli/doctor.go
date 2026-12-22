@@ -30,7 +30,7 @@ func Doctor(r env.Report) []Check {
 	}
 	checks = append(checks, writable("claude config", r.ClaudeDir), writable("claudeforge home", r.ForgeHome))
 	if r.SelfPath == "" {
-		checks = append(checks, Check{"claudeforge on PATH", "warn", "the plugin finds the program anyway; add its folder to PATH to use `claudeforge` and the status line in a terminal"})
+		checks = append(checks, Check{"claudeforge on PATH", "warn", "add its folder to PATH to use `claudeforge` and the status line in a terminal; the plugin's launcher also looks in ~/.local/bin and ~/.claudeforge/bin"})
 	} else {
 		checks = append(checks, Check{"claudeforge on PATH", "ok", r.SelfPath})
 	}

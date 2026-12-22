@@ -13,6 +13,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A logo, icons and colour for the installers, the launcher banner, `install`, `update`, `uninstall`, `rollback`, `status`, `doctor` and the gate report. Output to files and pipes stays plain, `NO_COLOR` is honoured, and `CLAUDEFORGE_STYLE=plain|fancy` overrides the detection.
 - `install.ps1` accepts `CLAUDEFORGE_NO_PATH=1`.
 
+### Improved
+- Skill selection from the reviewed catalog: a skill named after what the prompt asks for ranks higher, and word forms match (harden and hardening). On 20 held-out prompts the best suggestion was right 75% of the time instead of 65%, and a right skill was suggested 85% of the time instead of 70%, with no suggestions for small talk (`bench/skill-selection`, docs/benchmarks.md).
+
 ### Security
 - The plugin's launcher checks the program it downloads against checksums pinned in the plugin (`plugin/checksums.txt`, written by the release script), not only the release's own `checksums.txt`, and explains a failure with the reason and an install log.
 - `CLAUDEFORGE_BIN` must be an absolute path and relative PATH entries are skipped, so a repository cannot plant a program the hooks run; two launchers on PATH no longer start each other.

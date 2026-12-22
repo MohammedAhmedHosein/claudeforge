@@ -31,20 +31,42 @@ func runInstall(io IO, args []string) int {
 	flags.SetOutput(io.Stderr)
 	source := flags.String("source", io.Getenv("CLAUDEFORGE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
 	budget := flags.Float64("listing-budget", 0, "set skillListingBudgetFraction, e.g. 0.005 (0 leaves it alone)")
-	noStatusLine := flags.Bool("no-statusline", false, "do not add the ClaudeForge status line to Claude Code")
-	noSpinner := flags.Bool("no-spinner", false, "do not add ClaudeForge spinner words and tips")
+	rules := flags.Bool("rules", true, "merge ClaudeForge's permission rules (--rules=false to leave them out)")
+	statusLine := flags.Bool("statusline", true, "add the ClaudeForge status line to Claude Code")
+	spinner := flags.Bool("spinner", true, "add ClaudeForge spinner words and tips")
+	noStatusLine := flags.Bool("no-statusline", false, "same as --statusline=false")
+	noSpinner := flags.Bool("no-spinner", false, "same as --spinner=false")
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
 	}
+	o := setup.Defaults(io.Getenv)
+	// Without flags the last install's choices are kept, so `update` never undoes them.
+	var explicit *setup.Choices
+	flags.Visit(func(f *flag.Flag) {
+		if explicit == nil {
+			c := setup.CurrentChoices(o)
+			explicit = &c
+		}
+		switch f.Name {
+		case "rules":
+			explicit.Rules = *rules
+		case "statusline":
+			explicit.StatusLine = *statusLine
+		case "spinner":
+			explicit.Spinner = *spinner
+		case "no-statusline":
+			explicit.StatusLine = !*noStatusLine
+		case "no-spinner":
+			explicit.Spinner = !*noSpinner
+		}
+	})
 	p := term.New(io.Stdout, io.Getenv)
 	report := env.Detect(io.Getenv)
 	if report.ClaudePath == "" || !env.AtLeast(report.ClaudeVersion, env.MinClaude) {
 		return Fail(io, "Claude Code %s or newer is required (found %q); run `claudeforge doctor`", env.MinClaude, report.ClaudeVersion)
 	}
 	p.Title(term.Plugin, "Connecting ClaudeForge to Claude Code %s", report.ClaudeVersion)
-	o := setup.Defaults(io.Getenv)
-	o.Source, o.ListingBudget, o.Out, o.Claude = *source, *budget, io.Stdout, report.ClaudePath
-	o.NoStatusLine, o.NoSpinner = *noStatusLine, *noSpinner
+	o.Source, o.ListingBudget, o.Out, o.Claude, o.ClaudeVersion, o.Choices = *source, *budget, io.Stdout, report.ClaudePath, report.ClaudeVersion, explicit
 	if _, err := setup.Install(o); err != nil {
 		return Fail(io, "install stopped: %v", err)
 	}

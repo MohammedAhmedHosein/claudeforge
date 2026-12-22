@@ -171,3 +171,20 @@ func TestDefaultsFillOnlyMissingKeysAndRevertCleanly(t *testing.T) {
 		t.Fatalf("revert should drop only what ClaudeForge added: %s", got)
 	}
 }
+
+func TestDefaultsReclaimAnIdenticalLeftover(t *testing.T) {
+	parsed, _ := ojson.Parse([]byte(`{"statusLine": {"type": "command", "command": "claudeforge statusline"}}`))
+	doc := parsed.(*ojson.Object)
+	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "claudeforge statusline"}`))
+	change, err := Apply(doc, Desired{Defaults: map[string]ojson.Value{"statusLine": line}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, owned := change.Values["statusLine"]; !owned {
+		t.Fatal("an identical leftover should be claimed so uninstall removes it")
+	}
+	Revert(doc, change)
+	if _, still := doc.Get("statusLine"); still {
+		t.Fatal("revert left the reclaimed status line")
+	}
+}

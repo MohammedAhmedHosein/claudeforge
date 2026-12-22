@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode"
 )
 
 // Icon is an emoji with a plain-text stand-in.
@@ -238,4 +239,28 @@ func Home(path string) string {
 		return "~" + string(filepath.Separator) + rel
 	}
 	return path
+}
+
+// Clean removes control characters (escape sequences in third-party text could drive the
+// terminal) and keeps newlines and tabs when multiline is true. n > 0 shortens the result to n
+// characters with an ellipsis.
+func Clean(s string, n int, multiline bool) string {
+	var b strings.Builder
+	count := 0
+	for _, r := range s {
+		if (r == '\n' || r == '\t') && multiline {
+			b.WriteRune(r)
+			continue
+		}
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\u202e' || r == '\u202d' {
+			continue
+		}
+		if n > 0 && count == n {
+			b.WriteRune('…')
+			break
+		}
+		b.WriteRune(r)
+		count++
+	}
+	return b.String()
 }

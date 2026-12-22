@@ -76,3 +76,15 @@ func TestHome(t *testing.T) {
 		t.Fatalf("Home outside = %q", got)
 	}
 }
+
+func TestCleanDropsControlCharacters(t *testing.T) {
+	if got := Clean("a\x1b]52;c;eA==\x07b\nc\u202ed", 0, true); got != "a]52;c;eA==b\ncd" {
+		t.Fatalf("multiline: %q", got)
+	}
+	if got := Clean("a\nb", 0, false); got != "ab" {
+		t.Fatalf("one line: %q", got)
+	}
+	if got := Clean("abcdef", 3, false); got != "abc…" {
+		t.Fatalf("shortened: %q", got)
+	}
+}

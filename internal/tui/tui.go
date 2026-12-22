@@ -46,6 +46,12 @@ type Model struct {
 
 type tickMsg time.Time
 
+// dataMsg carries data loaded in the background, so the dashboard never freezes on a reload.
+type dataMsg struct {
+	data Data
+	full bool
+}
+
 type doneMsg struct {
 	what string
 	err  error
@@ -72,49 +78,53 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 	case tickMsg:
-		if m.live && m.reload != nil {
-			m.refresh(false)
+		if m.live {
+			return m, tea.Batch(m.load(false), tick())
 		}
 		return m, tick()
+	case dataMsg:
+		m.apply(msg.data, msg.full)
+		return m, nil
 	case doneMsg:
-		m.refresh(true)
 		if msg.err != nil {
 			m.message = "⚠ " + msg.what + ": " + msg.err.Error()
 		} else {
 			m.message = "✓ " + msg.what + " finished"
 		}
-		return m, nil
-	case tea.MouseMsg:
-		if msg.Action == tea.MouseActionPress {
-			switch msg.Button {
-			case tea.MouseButtonWheelUp:
-				m.move(-1)
-			case tea.MouseButtonWheelDown:
-				m.move(1)
-			}
-		}
-		return m, nil
+		return m, m.load(true)
 	case tea.KeyMsg:
 		return m.key(msg)
 	}
 	return m, nil
 }
 
-func (m *Model) refresh(full bool) {
+// load reads fresh data in the background; full also re-runs the slower health checks.
+func (m Model) load(full bool) tea.Cmd {
+	if m.reload == nil {
+		return nil
+	}
+	reload := m.reload
+	return func() tea.Msg { return dataMsg{reload(full), full} }
+}
+
+// apply takes freshly loaded data, keeping the selection on the same session and inside every list.
+func (m *Model) apply(data Data, full bool) {
 	selectedSession := ""
 	if s := m.sessions(); m.sel[tabSessions] < len(s) {
 		selectedSession = s[m.sel[tabSessions]].ID
 	}
-	health := m.data.Health
-	m.data = m.reload(full)
 	if !full {
-		m.data.Health = health
+		data.Health = m.data.Health
 	}
+	m.data = data
 	m.updated = m.now()
 	for i, s := range m.sessions() { // keep the same session selected as new ones arrive
 		if s.ID == selectedSession {
 			m.sel[tabSessions] = i
 		}
+	}
+	for tab, n := range map[int]int{tabSessions: len(m.sessions()), tabGuard: len(m.events()), tabGates: len(m.data.Gates)} {
+		m.sel[tab] = max(min(m.sel[tab], n-1), 0)
 	}
 	if m.timelineFor != "" && m.data.Timeline != nil {
 		m.timeline = m.data.Timeline(m.timelineFor)
@@ -166,8 +176,8 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "/", "s":
 		return m.switchTab(tabSkills)
 	case "r":
-		m.refresh(true)
-		m.message = "↻ refreshed"
+		m.message = "↻ refreshing"
+		return m, m.load(true)
 	case "p":
 		m.live = !m.live
 		m.message = map[bool]string{true: "▶ live refresh on", false: "⏸ live refresh paused"}[m.live]
@@ -314,6 +324,7 @@ func (m Model) events() []Event {
 
 // Run starts the dashboard in the terminal.
 func Run(data Data, reload func(full bool) Data) error {
-	_, err := tea.NewProgram(New(data, reload), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	// No mouse capture, so text such as a session ID can still be selected and copied.
+	_, err := tea.NewProgram(New(data, reload), tea.WithAltScreen()).Run()
 	return err
 }

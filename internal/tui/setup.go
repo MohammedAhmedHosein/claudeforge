@@ -25,7 +25,9 @@ func DefaultChoices() Choices {
 type SetupInfo struct {
 	Version, Claude  string // ClaudeForge version, Claude Code version
 	CatalogTag       string // the catalog version that would be downloaded
+	CatalogActive    string // the catalog already active, if any
 	AlreadyInstalled bool
+	Initial          *Choices // what is set up now; nil shows the recommended choices
 }
 
 type option struct {
@@ -81,8 +83,15 @@ func NewSetup(info SetupInfo, run func(Choices, io.Writer) error) Setup {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = fg(cyan)
-	return Setup{info: info, choices: DefaultChoices(), run: run, spin: s, width: 100}
+	choices := DefaultChoices()
+	if info.Initial != nil {
+		choices = *info.Initial
+	}
+	return Setup{info: info, choices: choices, run: run, spin: s, width: 100}
 }
+
+// Err is why the installation stopped, or nil.
+func (m Setup) Err() error { return m.err }
 
 // Init does nothing until the user confirms.
 func (m Setup) Init() tea.Cmd { return nil }
@@ -114,7 +123,11 @@ func (m Setup) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if m.state == installing {
-		return m, nil // let the installation finish
+		if k == "ctrl+c" {
+			m.Cancelled = true
+			return m, tea.Quit // settings were backed up before any change
+		}
+		return m, nil // other keys wait for the installation
 	}
 	rows := len(options) + 1 // the history row
 	switch k {
@@ -169,11 +182,13 @@ func (m Setup) start() (tea.Model, tea.Cmd) {
 			done <- err
 		}()
 		scanner := bufio.NewScanner(r)
+		scanner.Buffer(make([]byte, 64*1024), 1<<20)
 		for scanner.Scan() {
 			if line := strings.TrimSpace(scanner.Text()); line != "" {
 				lines <- line
 			}
 		}
+		io.Copy(io.Discard, r) // after an over-long line, keep the writer from blocking
 		close(lines)
 		return setupDone{<-done}
 	}
@@ -217,7 +232,10 @@ func (m Setup) View() string {
 				box = faint.Render("[✓]")
 			}
 			note := o.note
-			if i == 4 && m.info.CatalogTag != "" {
+			switch {
+			case i == 4 && m.info.CatalogActive != "":
+				note = m.info.CatalogActive + " is active; tick to update to the latest release"
+			case i == 4 && m.info.CatalogTag != "":
 				note = m.info.CatalogTag + ", " + note
 			}
 			b.WriteString(m.row(i, fmt.Sprintf("%s %s  %-50s %s", box, o.icon, o.title, faint.Render(note))))

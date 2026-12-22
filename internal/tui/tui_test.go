@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
@@ -147,15 +148,23 @@ func TestLiveRefreshKeepsHealthAndQuits(t *testing.T) {
 		return d
 	}
 	var m tea.Model = New(sample(), reload)
-	m, _ = m.Update(tickMsg(time.Now()))
+	m, cmd := m.Update(tickMsg(time.Now()))
+	if cmd == nil {
+		t.Fatal("a live tick must load data in the background")
+	}
+	m, _ = m.Update(dataMsg{reload(false), false}) // what the background load sends back
 	v := m.View()
 	if calls != 1 || !strings.Contains(v, "99") || !strings.Contains(v, "claudeforge on PATH") {
 		t.Fatalf("tick refresh (calls %d):\n%s", calls, v)
 	}
 	m = run(m, "p")
-	m, _ = m.Update(tickMsg(time.Now()))
-	if calls != 1 || !strings.Contains(m.View(), "paused") {
-		t.Fatal("a paused dashboard must not refresh")
+	if _, cmd := m.Update(tickMsg(time.Now())); cmd != nil {
+		if _, isData := cmd().(dataMsg); isData {
+			t.Fatal("a paused dashboard must not reload")
+		}
+	}
+	if !strings.Contains(m.View(), "paused") {
+		t.Fatal("the header should say paused")
 	}
 	if _, cmd := m.Update(key("q")); cmd == nil {
 		t.Fatal("q did not quit")
@@ -168,5 +177,36 @@ func TestModelName(t *testing.T) {
 		if got := ModelName(in); got != want {
 			t.Errorf("ModelName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestSelectionStaysInsideAShrunkList(t *testing.T) {
+	data := sample()
+	var m tea.Model = New(data, nil)
+	m = run(m, "2", "down") // second session selected
+	shrunk := sample()
+	shrunk.Sessions = shrunk.Sessions[:1]
+	m, _ = m.Update(dataMsg{shrunk, true})
+	if !strings.Contains(m.View(), "▸") {
+		t.Fatal("after the list shrank no session is selected")
+	}
+}
+
+func TestGatesListScrollsSoVerdictsFit(t *testing.T) {
+	data := sample()
+	verdicts := make([]Verdict, 12)
+	for i := range verdicts {
+		verdicts[i] = Verdict{Label: fmt.Sprintf("Gate %d", i), Status: "PASS", Why: "ok"}
+	}
+	data.Gates = nil
+	for i := 0; i < 8; i++ {
+		data.Gates = append(data.Gates, Gate{Project: fmt.Sprintf("/p/project-%d", i), Ready: 0, Verdicts: verdicts})
+	}
+	var m tea.Model = New(data, nil)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	m = run(m, "4")
+	v := m.View()
+	if !strings.Contains(v, "Gate 11") || !strings.Contains(v, "of 8 projects") {
+		t.Fatalf("verdicts cut off or no scroll hint:\n%s", v)
 	}
 }

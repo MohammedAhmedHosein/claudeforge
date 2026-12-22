@@ -18,6 +18,7 @@ import (
 	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/tui"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
 )
@@ -71,6 +72,9 @@ func runUI(io IO, args []string) int {
 	}
 	return ExitOK
 }
+
+// clean keeps stored text from driving the terminal (it can come from commands, paths or skills).
+func clean(s string) string { return term.Clean(s, 0, false) }
 
 // dashboard reads the dashboard's data from the local database.
 type dashboard struct {
@@ -193,6 +197,7 @@ func sessions(db *store.DB) []tui.Session {
 		if rows.Scan(&s.ID, &started, &ended, &s.Project, &s.Cwd, &s.Model, &s.Tokens, &s.Prompts, &s.Actions, &s.Blocked) != nil {
 			continue
 		}
+		s.ID, s.Project, s.Cwd, s.Model = clean(s.ID), clean(s.Project), clean(s.Cwd), clean(s.Model)
 		s.Started, s.Open = parseTime(started), ended == ""
 		out = append(out, s)
 	}
@@ -213,6 +218,7 @@ func events(db *store.DB, where string, args []any, limit int) []tui.Event {
 		if rows.Scan(&at, &e.Outcome, &e.Tool, &e.Target, &e.Reason, &e.Agent, &e.Session) != nil {
 			continue
 		}
+		e.Tool, e.Target, e.Reason, e.Agent = clean(e.Tool), clean(e.Target), clean(e.Reason), clean(e.Agent)
 		e.At = parseTime(at)
 		out = append(out, e)
 	}
@@ -235,11 +241,11 @@ func gates(db *store.DB) []tui.Gate {
 		if json.Unmarshal([]byte(data), &r) != nil {
 			continue
 		}
-		g := tui.Gate{Project: project, At: parseTime(at)}
+		g := tui.Gate{Project: clean(project), At: parseTime(at)}
 		g.Ready, _, _ = gate.Ready(r.Gates)
 		for _, name := range append(append([]string{}, gate.CommandGates...), gate.ReviewGates...) {
 			v := r.Gates[name]
-			g.Verdicts = append(g.Verdicts, tui.Verdict{Label: gate.Labels[name], Status: v.Status, Why: v.Why})
+			g.Verdicts = append(g.Verdicts, tui.Verdict{Label: gate.Labels[name], Status: clean(v.Status), Why: clean(v.Why)})
 		}
 		out = append(out, g)
 	}
@@ -267,13 +273,13 @@ func (d *dashboard) search(query string) []tui.Skill {
 	native, _ := catalog.Search(db, "native", query, 8, false)
 	for _, h := range native {
 		seen[h.ID] = true
-		out = append(out, tui.Skill{ID: h.ID, Description: h.Description, Kind: "native"})
+		out = append(out, tui.Skill{ID: clean(h.ID), Description: clean(h.Description), Kind: "native"})
 	}
 	if active := db.Get("catalog.active"); active != "" {
 		hits, _ := catalog.Search(db, "catalog:"+active, query, 30, false)
 		for _, h := range hits {
 			if !seen[h.ID] {
-				out = append(out, tui.Skill{ID: h.ID, Description: h.Description, Kind: "library"})
+				out = append(out, tui.Skill{ID: clean(h.ID), Description: clean(h.Description), Kind: "library"})
 			}
 		}
 	}
@@ -295,6 +301,7 @@ func (d *dashboard) preview(s tui.Skill) string {
 			text = err.Error()
 		}
 	}
+	text = term.Clean(text, 0, true) // third-party text must not drive the terminal
 	if strings.TrimSpace(text) == "" {
 		return s.Description
 	}
@@ -325,7 +332,8 @@ func (d *dashboard) self(dir string, args ...string) *exec.Cmd {
 	path := self()
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = exec.Command(path, args...)
+		script := "& '" + strings.ReplaceAll(path, "'", "''") + "' " + strings.Join(args, " ") + "; Read-Host 'Press enter to return to the dashboard' | Out-Null"
+		cmd = exec.Command("powershell.exe", "-NoProfile", "-Command", script)
 	} else {
 		cmd = exec.Command("sh", append([]string{"-c", `"$0" "$@"; printf '\n  Press enter to return to the dashboard '; read _`, path}, args...)...)
 	}

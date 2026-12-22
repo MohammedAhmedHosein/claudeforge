@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
 	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
@@ -71,6 +70,10 @@ func statusLine(p *term.Printer, forgeHome, cwd string, in statusInput) string {
 	sep := p.Dim(" │ ")
 	parts := []string{p.Bold(p.Paint(term.Violet, "Claude") + p.Paint(term.Cyan, "Forge"))}
 	root, branch := gitInfo(cwd)
+	gateRoot := root
+	if branch == "" && !isRepo(root) {
+		gateRoot = gate.ProjectRoot(cwd) // `gate run` keys a project without git by its build file
+	}
 	where := p.Glyph(term.Folder) + printable(filepath.Base(root), 60)
 	if branch != "" {
 		where += " " + p.Glyph(term.Branch) + p.Paint(term.Emerald, branch)
@@ -78,7 +81,7 @@ func statusLine(p *term.Printer, forgeHome, cwd string, in statusInput) string {
 	parts = append(parts, strings.TrimSpace(where))
 	if db, err := store.Open(store.Path(forgeHome)); err == nil {
 		defer db.Close()
-		parts = append(parts, guardPart(p, db, in.SessionID), gatePart(p, db, root))
+		parts = append(parts, guardPart(p, db, in.SessionID), gatePart(p, db, gateRoot))
 	}
 	if in.Model.DisplayName != "" {
 		parts = append(parts, p.Glyph(term.Brain)+in.Model.DisplayName)
@@ -150,23 +153,12 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }
 
-// printable drops control characters (a crafted .git/HEAD could carry terminal escape
-// sequences) and shortens s to at most n characters, for display.
-func printable(s string, n int) string {
-	var b strings.Builder
-	count := 0
-	for _, r := range s {
-		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
-			continue
-		}
-		if count == n {
-			b.WriteRune('…')
-			break
-		}
-		b.WriteRune(r)
-		count++
-	}
-	return b.String()
+// printable is term.Clean for one line.
+func printable(s string, n int) string { return term.Clean(s, n, false) }
+
+func isRepo(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }
 
 // gitInfo finds the repository root and branch by reading .git directly, without starting git,

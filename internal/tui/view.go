@@ -108,7 +108,7 @@ func (m Model) footer(width int) string {
 	if m.message != "" {
 		line = fg(cyan).Render(m.message) + "   " + line
 	}
-	return truncate(line, width+40) // ANSI codes count towards the byte length, not the width
+	return line
 }
 
 func (m Model) overview(width int) string {
@@ -224,12 +224,13 @@ func (m Model) activity(width int) string {
 		totalBlocked += d.Blocked
 	}
 	first, last := m.data.Daily[0].Date.Format("Jan 2"), m.data.Daily[len(m.data.Daily)-1].Date.Format("Jan 2")
+	label := func(s string) string { return muted.Render(fmt.Sprintf("%-10s", s)) } // pad before styling
 	lines := []string{
-		fmt.Sprintf("%-10s %s", muted.Render("sessions"), sparkline(sessions, violet)),
-		fmt.Sprintf("%-10s %s", muted.Render("tool calls"), sparkline(actions, cyan)),
+		label("sessions") + " " + sparkline(sessions, violet),
+		label("tool calls") + " " + sparkline(actions, cyan),
 	}
 	if totalBlocked > 0 {
-		lines = append(lines, fmt.Sprintf("%-10s %s", muted.Render("blocked"), sparkline(blocked, red)))
+		lines = append(lines, label("blocked")+" "+sparkline(blocked, red))
 	}
 	span := len(m.data.Daily) * 2
 	lines = append(lines, fmt.Sprintf("%-10s %s%s%s", "", faint.Render(first), strings.Repeat(" ", max(span-len(first)-len(last), 1)), faint.Render(last)))
@@ -319,11 +320,13 @@ func (m Model) timelineView(width, rows int) string {
 	var lines []string
 	for _, e := range m.timeline[:min(rows, len(m.timeline))] {
 		icon, colour := outcomeLook(e.Outcome)
-		who := ""
+		target := e.Target
 		if e.Agent != "" {
-			who = faint.Render(" (" + e.Agent + ")")
+			target += " (" + e.Agent + ")"
 		}
-		lines = append(lines, truncate(fmt.Sprintf("%s %s %s %s%s", icon, faint.Render(e.At.Local().Format("15:04:05")), fg(colour).Render(fmt.Sprintf("%-10s", e.Tool)), e.Target, who), width+30))
+		// plain text is shortened before it is styled, so the row never wraps
+		lines = append(lines, fmt.Sprintf("%s %s %s %s", icon, faint.Render(e.At.Local().Format("15:04:05")),
+			fg(colour).Render(fmt.Sprintf("%-10s", truncate(e.Tool, 10))), truncate(target, max(width-24, 10))))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -379,8 +382,12 @@ func (m Model) gatesView(width, room int) string {
 		return box(width, "✅ Quality gates", faint.Render("No gate runs yet. Ask Claude to run the quality gate, or run `claudeforge gate run` in a project."))
 	}
 	sel := min(m.sel[tabGates], len(m.data.Gates)-1)
+	g := m.data.Gates[sel]
+	listRows := max(room-len(g.Verdicts)-8, 2) // the selected project's verdicts always fit below
+	start := window(sel, len(m.data.Gates), listRows)
 	var lines []string
-	for i, g := range m.data.Gates {
+	for i := start; i < min(len(m.data.Gates), start+listRows); i++ {
+		g := m.data.Gates[i]
 		icon, colour, verdict := "✅", emerald, "production-ready"
 		switch g.Ready {
 		case 1:
@@ -396,7 +403,9 @@ func (m Model) gatesView(width, room int) string {
 		}
 		lines = append(lines, row)
 	}
-	g := m.data.Gates[sel]
+	if len(m.data.Gates) > listRows {
+		lines = append(lines, faint.Render(fmt.Sprintf("  %d of %d projects · ↑↓ for more", listRows, len(m.data.Gates))))
+	}
 	var verdicts []string
 	for _, v := range g.Verdicts {
 		icon, colour := statusLook(v.Status)

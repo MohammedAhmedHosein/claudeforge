@@ -38,7 +38,11 @@ var SessionFacts []func(*hook.Context) string
 
 func sessionStart(ctx *hook.Context) (*hook.Result, error) {
 	if ctx.In.Source == "resume" {
-		return nil, nil // the resumed conversation already holds this context
+		// The resumed conversation already holds the workflow; only a fresh install is worth a note.
+		if dir := ctx.Getenv("CLAUDEFORGE_JUST_INSTALLED"); dir != "" {
+			return &hook.Result{SystemMessage: justInstalled(dir)}, nil
+		}
+		return nil, nil
 	}
 	parts := []string{Workflow}
 	for _, fact := range SessionFacts {
@@ -51,10 +55,14 @@ func sessionStart(ctx *hook.Context) (*hook.Result, error) {
 		result.SystemMessage = WelcomeLine // `claudeforge` prints a full banner itself
 	}
 	if dir := ctx.Getenv("CLAUDEFORGE_JUST_INSTALLED"); dir != "" {
-		result.SystemMessage = WelcomeLine + "\n📦 The plugin installed its verified helper program in " + dir +
-			". To use `claudeforge` in your terminal too (banner, dashboard, `claudeforge --resume`), add that folder to PATH or run the one-line installer from the README."
+		result.SystemMessage = justInstalled(dir)
 	}
 	return result, nil
+}
+
+func justInstalled(dir string) string {
+	return WelcomeLine + "\n📦 The plugin installed its verified helper program in " + dir +
+		". To use `claudeforge` in your terminal too (banner, dashboard, `claudeforge --resume`), add that folder to PATH or run the one-line installer from the README."
 }
 
 // WelcomeLine is shown to the user when a session starts without the claudeforge launcher.

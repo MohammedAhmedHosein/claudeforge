@@ -120,12 +120,18 @@ func Apply(doc *ojson.Object, want Desired, prev *Change) (*Change, error) {
 	}
 	for _, key := range sortedKeys(want.Defaults) {
 		value := want.Defaults[key]
-		if _, taken := doc.Get(key); taken {
-			continue
-		}
 		data, err := ojson.Marshal(value)
 		if err != nil {
 			return nil, err
+		}
+		if current, taken := doc.Get(key); taken {
+			// A value identical to ClaudeForge's own is ClaudeForge's (left by a rollback to a
+			// version that could not track it), so it is claimed again; anything else is the user's.
+			have, _ := ojson.Marshal(current)
+			if string(trim(have)) == string(trim(data)) {
+				change.Values[key] = ValueChange{Old: json.RawMessage("null"), New: trim(data)}
+			}
+			continue
 		}
 		change.Values[key] = ValueChange{Old: json.RawMessage("null"), New: trim(data)}
 		doc.Set(key, value)

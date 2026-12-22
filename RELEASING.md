@@ -1,0 +1,14 @@
+# Releasing
+
+Every release is built once, on a maintainer's machine, because the plugin pins the archives' checksums (docs/adr/0009-verified-distribution.md).
+
+1. Set the version in `plugin/.claude-plugin/plugin.json` and add the CHANGELOG entry; commit.
+2. `./scripts/check.sh`
+3. `scripts/release-local.sh <version>` builds `dist/<version>/` (six archives and `checksums.txt`) and copies the checksums to `plugin/checksums.txt`.
+4. Commit `plugin/checksums.txt`, then tag that commit: `git tag -a v<version> -m "ClaudeForge <version>"`.
+5. Push the tag and publish the release with exactly the files from step 3:
+   `gh release create v<version> dist/<version>/claudeforge_* dist/<version>/checksums.txt --title "ClaudeForge <version>" --notes-file <notes>`
+6. Merge to `main` only after the release is published: the marketplace serves the plugin from `main`, and a plugin whose release does not exist yet cannot install its program.
+7. When GitHub Actions is available, run the `sign-release` workflow with the tag to add the cosign signature.
+
+The test `TestPinnedChecksumsMatchThePluginVersion` fails while `plugin/checksums.txt` does not name all six archives of the plugin's version.

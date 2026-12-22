@@ -66,6 +66,8 @@ var Migrations = []string{
 	 CREATE INDEX actions_at ON actions (at);
 	 CREATE TABLE agents (session_id TEXT NOT NULL, agent_id TEXT NOT NULL, agent_type TEXT, started_at TEXT, ended_at TEXT, PRIMARY KEY (session_id, agent_id));
 	 CREATE VIRTUAL TABLE history_text USING fts5 (session_id UNINDEXED, at UNINDEXED, role UNINDEXED, text);`,
+	// 5: the dashboard counts prompts per session
+	`CREATE INDEX prompts_session ON prompts (session_id);`,
 }
 
 // LogCompression records one shortened output.

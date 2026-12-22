@@ -44,7 +44,8 @@ function Die($Message) { throw "claudeforge-install: $Message" }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Logo
-if ($BaseUrl -notmatch '^https://' -and $BaseUrl -notmatch '^http://(127\.0\.0\.1|localhost)[:/]') { Die "refusing to download over an insecure connection: $BaseUrl" }
+if ($BaseUrl -match '@') { Die "refusing a download URL with credentials or an @ in it: $BaseUrl" }
+if ($BaseUrl -notmatch '^https://' -and $BaseUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)') { Die "refusing to download over an insecure connection: $BaseUrl" }
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { Die "unsupported processor $env:PROCESSOR_ARCHITECTURE" } }
 
 $tag = $env:CLAUDEFORGE_VERSION

@@ -64,3 +64,19 @@ func TestOlderClaudeGetsNoStatusLineButKeepsTheChoice(t *testing.T) {
 		t.Fatalf("unknown version: %+v", got)
 	}
 }
+
+func TestLookNamesSaysAddedOnlyForNewLooks(t *testing.T) {
+	now := added("statusLine", "spinnerVerbs", "spinnerTipsOverride")
+	if got := lookNames(now, nil); got != "status line, spinner words and tips added" {
+		t.Fatalf("first install: %q", got)
+	}
+	if got := lookNames(now, added("statusLine", "spinnerVerbs", "spinnerTipsOverride")); got != "status line, spinner words and tips in place" {
+		t.Fatalf("reinstall: %q", got)
+	}
+	if got := lookNames(now, added("statusLine")); got != "spinner words and tips added; status line in place" {
+		t.Fatalf("mixed: %q", got)
+	}
+	if got := lookNames(added(), nil); got != "" {
+		t.Fatalf("none: %q", got)
+	}
+}

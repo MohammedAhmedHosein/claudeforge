@@ -55,14 +55,28 @@ func list(items []string) []ojson.Value {
 	return out
 }
 
-// lookNames says which looks an install added, for its report.
-func lookNames(c *settings.Change) string {
-	var names []string
-	if _, ok := c.Values["statusLine"]; ok {
-		names = append(names, "status line")
+// lookNames reports the looks this install manages: "added" for ones new in this install,
+// "in place" for ones an earlier install already added (a reinstall re-applies them).
+func lookNames(c, prev *settings.Change) string {
+	var added, kept []string
+	for _, look := range []struct{ key, name string }{{"statusLine", "status line"}, {"spinnerVerbs", "spinner words and tips"}} {
+		if _, ok := c.Values[look.key]; !ok {
+			continue
+		}
+		if prev != nil {
+			if _, before := prev.Values[look.key]; before {
+				kept = append(kept, look.name)
+				continue
+			}
+		}
+		added = append(added, look.name)
 	}
-	if _, ok := c.Values["spinnerVerbs"]; ok {
-		names = append(names, "spinner words and tips")
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, strings.Join(added, ", ")+" added")
 	}
-	return strings.Join(names, ", ") + map[bool]string{true: " added", false: ""}[len(names) > 0]
+	if len(kept) > 0 {
+		parts = append(parts, strings.Join(kept, ", ")+" in place")
+	}
+	return strings.Join(parts, "; ")
 }

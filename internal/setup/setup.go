@@ -345,7 +345,7 @@ func Install(o Options) (*Manifest, error) {
 	} else {
 		o.step(term.Shield, "Guard rules", "permission rules not added (your choice); the guard hook still runs")
 	}
-	if looks := lookNames(change); looks != "" {
+	if looks := lookNames(change, prevChange); looks != "" {
 		o.step(term.Sparkle, "In Claude", "%s", looks)
 	}
 	return manifest, nil

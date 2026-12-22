@@ -55,8 +55,9 @@ func runSetup(stdio IO, args []string) int {
 		db.Close()
 	}
 	// The screen opens on what is set up now, so pressing enter changes nothing unexpected.
+	cfg := history.LoadConfig(home)
 	initial := tui.Choices{Rules: current.Rules, StatusLine: current.StatusLine, Spinner: current.Spinner,
-		Catalog: active == "", History: history.LoadConfig(home).History.Mode}
+		Catalog: active == "", OnlineSkills: cfg.Online.SkillsSh, History: cfg.History.Mode}
 	info := tui.SetupInfo{Version: "v" + version.Version, Claude: report.ClaudeVersion, CatalogTag: "latest release",
 		CatalogActive: active, AlreadyInstalled: manifest != nil, Initial: &initial}
 	final, err := tui.RunSetup(info, func(c tui.Choices, w io.Writer) error {
@@ -89,13 +90,18 @@ func applyChoices(stdio IO, report env.Report, source string, c tui.Choices, w i
 	}
 	home := env.ForgeHome(stdio.Getenv)
 	cfg := history.LoadConfig(home)
-	if cfg.History.Mode != c.History {
-		cfg.History.Mode = c.History
+	if cfg.History.Mode != c.History || cfg.Online.SkillsSh != c.OnlineSkills {
+		cfg.History.Mode, cfg.Online.SkillsSh = c.History, c.OnlineSkills
 		if err := history.SaveConfig(home, cfg); err != nil {
 			return err
 		}
 	}
 	fmt.Fprintf(w, "History: %s, kept on this computer\n", history.Describe(cfg))
+	if c.OnlineSkills {
+		fmt.Fprintln(w, "Online skills: on; skills.sh is searched only when nothing local fits, with a few search words")
+	} else {
+		fmt.Fprintln(w, "Online skills: off; nothing is sent anywhere")
+	}
 	if c.Catalog {
 		fmt.Fprintln(w, "Catalog: downloading the latest agentic-awesome-skills release and reviewing every skill (about a minute)")
 		if err := stream(w, exec.Command(self(), "catalog", "update", "--apply")); err != nil {

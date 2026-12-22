@@ -32,6 +32,11 @@ type Config struct {
 		Mode          string `json:"mode"`
 		RetentionDays int    `json:"retentionDays"`
 	} `json:"history"`
+	// Online is opt-in: with SkillsSh on, ClaudeForge may send search words to skills.sh when the
+	// local catalog has no good match. Off by default; nothing else is ever sent.
+	Online struct {
+		SkillsSh bool `json:"skillsSh"`
+	} `json:"online"`
 }
 
 // LoadConfig reads the configuration; defaults are metadata mode and 30 days.
@@ -57,6 +62,7 @@ func SaveConfig(forgeHome string, c Config) error {
 		json.Unmarshal(data, &all)
 	}
 	all["history"] = c.History
+	all["online"] = c.Online
 	data, _ := json.MarshalIndent(all, "", "  ")
 	return fsutil.WriteAtomic(filepath.Join(forgeHome, "config.json"), append(data, '\n'), 0o600)
 }

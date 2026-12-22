@@ -112,7 +112,13 @@ func inspect(command, cwd string, depth int) Verdict {
 	var before []string
 	for _, seg := range shell.Segments(flat) {
 		c := shell.Unwrap(seg.Argv, isTool)
+		// Case-insensitive file systems (macOS, Windows) run GIT or claudeforge.EXE as git and
+		// claudeforge, so names are compared in lower case.
+		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
+		if c.Program == "claudeforge" && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
+			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
+		}
 		if seg.Op == "|" {
 			if (previous == "curl" || previous == "wget") && (shell.Shells[c.Program] || interpreter[c.Program]) && len(nonFlags(c.Args)) == 0 {
 				verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
@@ -156,7 +162,7 @@ func isTool(name string) bool {
 }
 
 func check(c shell.Command, cwd, command string, depth int) Verdict {
-	program, args := c.Program, c.Args
+	program, args := strings.TrimSuffix(strings.ToLower(c.Program), ".exe"), c.Args // also lower case when called directly
 	rest := strings.Join(args, " ")
 	if shell.Shells[program] {
 		for i, a := range args {
@@ -252,6 +258,19 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
 		return Verdict{"ask", "it affects the whole computer"}
+	}
+	if program == "export" || program == "declare" || program == "typeset" || program == "setx" {
+		for _, a := range args {
+			if n := strings.ToUpper(a); strings.HasPrefix(n, "CLAUDEFORGE_HOME") || strings.HasPrefix(n, "CLAUDEFORGE_SKILLS_URL") {
+				return Verdict{"ask", "it moves ClaudeForge's settings or skill server for the commands that follow"}
+			}
+		}
+	}
+	if name == "claudeforge" {
+		if reason := claudeforgeAsk(args, c.Assignments); reason != "" {
+			return Verdict{"ask", "it " + reason}
+		}
+		return Verdict{}
 	}
 	if dryRun.MatchString(rest) {
 		return Verdict{}
@@ -696,4 +715,17 @@ func Write(path, content string) Verdict {
 		return Verdict{"deny", "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
 	}
 	return Verdict{}
+}
+
+// fedByXargs reports a command run by xargs or parallel, whose last arguments come from input.
+func fedByXargs(argv []string) bool {
+	for _, a := range argv {
+		switch strings.TrimSuffix(strings.ToLower(filepath.Base(a)), ".exe") {
+		case "xargs", "parallel":
+			return true
+		case "claudeforge":
+			return false
+		}
+	}
+	return false
 }

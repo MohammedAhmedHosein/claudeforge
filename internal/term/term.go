@@ -252,7 +252,9 @@ func Clean(s string, n int, multiline bool) string {
 			b.WriteRune(r)
 			continue
 		}
-		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\u202e' || r == '\u202d' {
+		// control characters, and invisible format characters (zero-width, bidi, tag characters)
+		// that a model would read but a person cannot see
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
 			continue
 		}
 		if n > 0 && count == n {

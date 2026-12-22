@@ -52,14 +52,14 @@ The first run of a newly downloaded binary can take several hundred milliseconds
 
 - `cases.json` (40 prompts) guided the ranking changes.
 - `holdout.json` (20 prompts) was written before the changes; one of its misses later led to the prompt-gate fix, so it is not fully blind.
-- `blind.json` (15 prompts) was written after every change and measured once, with no tuning afterwards. It is the fairest number here.
+- `blind.json` (15 prompts) was written after the 0.2.0 changes and measured once for 0.2.0. Two of its misses then showed that the prompt gate ignored verbs such as "model" and "prepare"; 0.3.0 adds them, so the 0.3.0 numbers on this set are no longer blind.
 - `negatives.json` (7) is small talk that must get no suggestion; `traps.json` (9) are real requests whose ordinary words are also names of unrelated one-word skills (`go`, `post`, `speed`), which must not be suggested.
 
 | Set | Measure | 0.1.1 | 0.2.0 |
 |---|---|---|---|
-| blind (15) | best suggestion is an accepted skill | 60% | 73% |
-| blind (15) | an accepted skill among the suggestions | 73% | 80% |
-| blind (15) | prompts with no suggestion | 4 | 2 |
+| blind (15) | best suggestion is an accepted skill | 60% | 80% (0.3.0) |
+| blind (15) | an accepted skill among the suggestions | 73% | 93% (0.3.0) |
+| blind (15) | prompts with no suggestion | 4 | 0 (0.3.0) |
 | holdout (20) | best suggestion is an accepted skill | 65% | 85% |
 | holdout (20) | an accepted skill among the suggestions | 70% | 90% |
 | cases (40) | best suggestion is an accepted skill | 62% | 82% |

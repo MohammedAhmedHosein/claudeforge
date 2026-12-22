@@ -119,22 +119,23 @@ func usage(w io.Writer) {
 }
 
 // Parse parses flags that may appear before, between or after positional arguments,
-// and returns the positional ones.
+// and returns the positional ones. A "--" ends the flags: everything after it is positional.
 func Parse(flags *flag.FlagSet, args []string) ([]string, error) {
 	var positional []string
 	for {
 		if err := flags.Parse(args); err != nil {
 			return nil, err
 		}
-		args = flags.Args()
-		if len(args) == 0 {
+		rest := flags.Args()
+		// flag.Parse consumes the "--" itself, so look at the last word it read.
+		if read := len(args) - len(rest); read > 0 && args[read-1] == "--" {
+			return append(positional, rest...), nil
+		}
+		if len(rest) == 0 {
 			return positional, nil
 		}
-		if args[0] == "--" {
-			return append(positional, args[1:]...), nil
-		}
-		positional = append(positional, args[0])
-		args = args[1:]
+		positional = append(positional, rest[0])
+		args = rest[1:]
 	}
 }
 

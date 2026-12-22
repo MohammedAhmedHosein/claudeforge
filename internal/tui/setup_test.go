@@ -19,10 +19,16 @@ func TestSetupChoicesToggleAndHistoryCycles(t *testing.T) {
 			t.Errorf("first screen lacks %q", want)
 		}
 	}
-	m = run(m, "down", " ", "down", "down", "down", "down", "right") // untick rules, move to history, metadata -> full
+	if m.(Setup).choices.OnlineSkills {
+		t.Fatal("online skill search must be off by default")
+	}
+	m = run(m, "down", " ", "down", "down", "down", "down", " ", "down", "right") // untick rules, tick online search, history metadata -> full
 	s := m.(Setup)
-	if s.choices.Rules || !s.choices.StatusLine || s.choices.History != "full" {
+	if s.choices.Rules || !s.choices.StatusLine || !s.choices.OnlineSkills || s.choices.History != "full" {
 		t.Fatalf("choices: %+v", s.choices)
+	}
+	if !strings.Contains(m.View(), "Online skill search") {
+		t.Fatal("the online option is not shown")
 	}
 	if _, cmd := m.Update(key("q")); cmd == nil || !m.(Setup).Cancelled && func() bool { _, ok := cmd().(tea.QuitMsg); return !ok }() {
 		t.Fatal("q should cancel")

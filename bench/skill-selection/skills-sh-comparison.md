@@ -18,3 +18,7 @@ Raw results and timings: `skills-sh-comparison.json`. Both lists were judged wit
 | What leaves the machine | nothing | the search words, plus anonymous telemetry unless turned off |
 
 **Reading.** skills.sh covers more ground: it found skills where ClaudeForge's catalog had none (Prisma relations, App Store submission, invoices). ClaudeForge's first pick is more often right, never came from an unrelated repository, and costs no network round trip. find-skills ranks by install counts, and several high-count results were copies of a skill published inside unrelated repositories, which is a supply-chain risk for an agent that installs what it finds.
+
+## Hybrid, as shipped in 0.3.0
+
+ClaudeForge 0.3.0 searches locally first and, if the user turned online search on, lets Claude search skills.sh only when nothing local fits. It calls skills.sh's search API directly (about 1.2 s, no Node.js, no telemetry), hides results from unrelated bundle repositories, asks the user before reading a skill, and shows it only if skills.sh's published audits have no failure and ClaudeForge's review of the exact downloaded text finds nothing serious. On these 15 prompts the two former gaps (Prisma relations, App Store submission) were caused by the prompt gate, not the catalog; with the extra task verbs in 0.3.0 the local catalog answers both, so online search is left for real gaps.

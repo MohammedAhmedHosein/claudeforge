@@ -104,6 +104,7 @@ Inside Claude Code you also get a ClaudeForge **status line**, forge-themed spin
 | 🛡️ | **Safety guard** | Checks every shell command and file write *before* it runs. **Blocks** what should never happen and **asks first** for deploys, destructive SQL, migrations and infrastructure changes on 40+ tools (Railway, Vercel, Terraform, kubectl, AWS, GCP, Azure, Prisma, Docker, gh, npm…). |
 | ✅ | **Quality gates** | `claudeforge gate run` finds your project's own commands (Node, Go, Python, Java, Rust, .NET, Make), runs them, and judges 12 gates as PASS, FAIL, NOT VERIFIED or NOT APPLICABLE. Any edit makes old results stale. |
 | 🧠 | **Skill selection** | Reviews the [agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills) library (about 3,900 skills), quarantines risky ones, and suggests the best matches for each prompt. |
+| 🌐 | **Online skills (opt-in)** | When nothing local fits, Claude can search [skills.sh](https://skills.sh) with a few checked words. Copies hidden in unrelated repositories are left out. Reading a skill asks you first, and it is shown only if skills.sh has published audits with no failure **and** ClaudeForge's own review of the exact download finds nothing serious. Nothing is installed. Off until you turn it on. |
 | 🤖 | **Ten specialist agents** | Architect, frontend, backend, database, security, QA, performance, DevOps, code review, production readiness. Reviewers are **read-only**, enforced by the guard, not by a prompt. |
 | 📉 | **Token savings** | Long command output is shortened to errors, warnings and summaries; the full text is saved locally. |
 | 📊 | **Live dashboard** | Activity, tokens, sessions you can resume, guard decisions with reasons, gate results, and a skill search as you type. |
@@ -206,7 +207,7 @@ Every number comes from a real run; how to reproduce each one is in [docs/benchm
 
 | | Result |
 |---|---|
-| 🧠 **Skill selection**, 15 prompts written after all changes and measured once | Best suggestion right **73%** (was 60%); a right skill suggested **80%** (was 73%) |
+| 🧠 **Skill selection**, 15 prompts kept apart from tuning | Best suggestion right **80%** (was 60%); a right skill suggested **93%** (was 73%); no prompt left without a suggestion |
 | 🙊 **No false alarms** | 0 suggestions for 7 small-talk prompts and 9 "trap" prompts such as *"Go ahead and implement it"* |
 | 📉 **Output shortening**, six-sample corpus | **174,028 → 2,370 characters (99%)**, every error line kept |
 | 🧪 **A failing 301-test run**, live session | **15,800 → 1,190 characters**; Claude still named the failing test and its cause |
@@ -216,7 +217,7 @@ Every number comes from a real run; how to reproduce each one is in [docs/benchm
 
 ## 🔒 Privacy and security
 
-- 🏠 **Local only:** no telemetry, no account, nothing leaves your machine ([PRIVACY.md](PRIVACY.md)).
+- 🏠 **Local only:** no telemetry, no account, nothing leaves your machine ([PRIVACY.md](PRIVACY.md)). The one exception is opt-in online skill search, which sends a few checked search words, and a skill's name when you approve reading it ([details](PRIVACY.md)).
 - 🚫 **Hands off Claude Code:** never modifies it, never bypasses login or usage limits, never intercepts its traffic.
 - 🔍 **Honest limits:** the guard stops everyday mistakes, not deliberate evasion; turn on Claude Code's sandbox for hard isolation ([threat model](docs/threat-model.md), [SECURITY.md](SECURITY.md)).
 - ⚖️ **No false promises:** ClaudeForge reports what was verified and what was not. It cannot make code bug-free.
@@ -233,6 +234,12 @@ No. ClaudeForge is a plugin, so plain `claude` gets it too. `claudeforge` is a f
 <summary><b>Why not install all 3,600 skills straight into Claude Code?</b></summary>
 
 Claude Code loads every installed skill's description into every session, which would use most of the context. ClaudeForge keeps them in a local search index and suggests only the best few for each prompt.
+</details>
+
+<details>
+<summary><b>Why not just use find-skills from skills.sh?</b></summary>
+
+We measured both on the same prompts ([comparison](bench/skill-selection/skills-sh-comparison.md)). ClaudeForge's local search picked the right skill first more often, in about 13 ms and offline; find-skills covered more topics but ranks by installs, and several top results were copies inside unrelated repositories. So ClaudeForge searches locally first and, if you opt in, uses skills.sh only for the gaps, with copies filtered out and every skill reviewed before Claude reads it.
 </details>
 
 <details>

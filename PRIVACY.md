@@ -32,4 +32,11 @@ claudeforge uninstall --purge --yes   # remove ClaudeForge and its data (backups
 
 ## Network access
 
-ClaudeForge connects to the network only when you ask it to: `catalog update` and `catalog check` (git, to the catalog's GitHub repository), and `update` (GitHub releases). The skill catalog is reviewed locally; nothing in it is executed.
+Apart from opt-in online skill search (below), ClaudeForge connects to the network only when you ask it to: `catalog update` and `catalog check` (git, to the catalog's GitHub repository), and `update` (GitHub releases). The skill catalog is reviewed locally; nothing in it is executed.
+
+**Online skill search is off unless you turn it on** (`claudeforge setup`, or `claudeforge catalog online on`). What happens when it is on:
+
+- When nothing local matches a task, ClaudeForge tells Claude it may search skills.sh. Claude then runs `claudeforge catalog search --online <words>` without asking you. ClaudeForge itself never sends your prompt; it accepts at most 6 short words and refuses anything that looks like a path, URL, email address or key, but Claude chooses the words.
+- Reading a skill (`catalog show --online owner/repo@skill`) always asks you first. It sends that skill's name to skills.sh, downloads the skill into a temporary folder, reviews it there and deletes the folder. Nothing is installed.
+- skills.sh sees what any website sees: your IP address and a `claudeforge` user agent. ClaudeForge sends no telemetry.
+- `claudeforge catalog online off` stops all of it.

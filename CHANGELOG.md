@@ -2,12 +2,20 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
+
+### Added
+- Opt-in online skill search on skills.sh for the gaps the local catalog leaves: `claudeforge catalog online on|off|status`, `catalog search --online <words>` and `catalog show --online <owner/repo@skill>`, plus a switch in the guided setup (off by default). Search sends at most 6 short words and refuses anything that looks like a path, URL, email or key; results from unrelated bundle repositories are left out. Reading a skill, unlocking a restricted one and turning online search on always ask the user (the guard and a permission rule, with any flag spelling), as does pointing the catalog at another settings folder or skill server, and it is shown only if skills.sh's published audits all pass (a failure stops it before download) and ClaudeForge's review finds nothing serious. Hidden and control characters are removed before the review, so the reviewed text is exactly the text shown; unsafe file names or several SKILL.md files are refused; refusals never repeat third-party names or text; and the text is framed by random markers. Nothing is installed. ClaudeForge talks to skills.sh directly, so it needs no Node.js and sends no telemetry. When it is on and nothing local matches, the prompt hook tells Claude it can search.
 
 ### Improved
 - One command now sets up a fresh computer: the installers check for Claude Code (2.1.300 or newer) and Git, show exactly what they would run, and with your consent install what is missing (Claude Code with Anthropic's official installer; Git with winget on Windows, which accepts its license agreements, or with Homebrew, Apple's Command Line Tools or the system package manager) or update an old Claude Code. Without a terminal to ask, they install nothing unless `CLAUDEFORGE_YES=1`. When Claude Code is still missing, ClaudeForge is installed and tells you to run `claudeforge install` once Claude Code is there, instead of failing; the PATH advice covers Claude Code's folder too.
 - Windows: if setup fails when the installer was started with `irm … | iex`, the error stays on screen instead of the window closing.
 - README: the Windows line comes first, with a warning not to run the macOS/Linux line through WSL.
+- The prompt gate recognises more task verbs (prepare, analyse, organise, validate and others, plus model, release, schedule, support and similar words when they are used as a request), so such requests get skill suggestions too, while questions such as "which model are you running?" stay quiet. On the 15 prompts kept apart from tuning, the best suggestion is right 80% of the time and a right skill is suggested 93% of the time; this set guided the verb list, so it is no longer fully blind.
+
+### Fixed
+- A `--` in a ClaudeForge command now ends its options for good, as documented; before, options after the next word were still read.
+- The guard compares program and wrapper names without regard to letter case (macOS and Windows run `GIT` or `SUDO` as `git` and `sudo`).
 
 ## [0.2.2] - 2026-12-22
 

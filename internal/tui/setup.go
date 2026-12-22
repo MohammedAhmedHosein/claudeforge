@@ -13,6 +13,7 @@ import (
 // Choices are what the user picked in the setup wizard.
 type Choices struct {
 	Rules, StatusLine, Spinner, Catalog bool
+	OnlineSkills                        bool   // search skills.sh when nothing local matches (opt-in)
 	History                             string // off, metadata or full
 }
 
@@ -41,6 +42,7 @@ var options = []option{
 	{"📊", "ClaudeForge status line in Claude Code", "only if you have none", func(c *Choices) *bool { return &c.StatusLine }},
 	{"🔨", "Forge spinner words and ClaudeForge tips", "only if you have none", func(c *Choices) *bool { return &c.Spinner }},
 	{"📚", "Reviewed skill catalog from agentic-awesome-skills", "downloads it from GitHub and reviews every skill", func(c *Choices) *bool { return &c.Catalog }},
+	{"🌐", "Online skill search on skills.sh when nothing local fits", "off by default; sends only a few search words", func(c *Choices) *bool { return &c.OnlineSkills }},
 }
 
 var historyModes = []string{"off", "metadata", "full"}

@@ -239,7 +239,10 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 	var c Command
 	argv = append([]string(nil), argv...)
 	for len(argv) > 0 {
-		head := filepath.Base(argv[0])
+		name := filepath.Base(argv[0])
+		// Wrappers are recognised in any letter case (SUDO, Env): case-insensitive file systems run
+		// them. The program itself keeps its spelling; callers decide how to compare it.
+		head := strings.TrimSuffix(strings.ToLower(name), ".exe")
 		switch {
 		case regexp.MustCompile(`^\w+=`).MatchString(argv[0]):
 			c.Assignments = append(c.Assignments, argv[0])
@@ -293,7 +296,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 				argv = skipOptions(rest)
 			}
 		default:
-			c.Program, c.Args = head, argv[1:]
+			c.Program, c.Args = name, argv[1:]
 			return c
 		}
 	}

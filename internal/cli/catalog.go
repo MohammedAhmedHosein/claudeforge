@@ -24,6 +24,9 @@ const catalogUsage = `usage: claudeforge catalog <command>
   rollback [tag]                 return to the previous release
   list <status>                  approved, restricted, quarantined, incompatible, conflict, duplicate, deprecated, invalid
   findings [--text]              why skills are quarantined
+  online on|off|status           opt-in online search on skills.sh (off by default)
+  search --online <words>        search skills.sh with 1 to 6 words (only when on)
+  show --online <owner/repo@skill>  read one after its audits and ClaudeForge's review
   decide <id> approve|quarantine <reason>
                                  record a manual review for that exact content
   check                          is a newer release available?`
@@ -43,6 +46,7 @@ func runCatalog(io IO, args []string) int {
 	from := flags.String("from", "", "review a local copy of a release instead of downloading")
 	apply := flags.Bool("apply", false, "activate after a clean review")
 	text := flags.Bool("text", false, "print the matched lines")
+	online := flags.Bool("online", false, "search or read skills.sh instead (opt-in: `claudeforge catalog online on`; sends only the search words)")
 	positional, err := Parse(flags, args)
 	if err != nil || len(positional) == 0 {
 		flags.Usage()
@@ -57,6 +61,9 @@ func runCatalog(io IO, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	action, rest := positional[0], positional[1:]
+	if *online || action == "online" {
+		return runOnline(io, action, rest, *limit, *authorized)
+	}
 	switch action {
 	case "status":
 		active := c.Active()

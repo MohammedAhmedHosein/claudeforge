@@ -48,3 +48,11 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Real catalog v22.9.0 reviewed by the Go engine in 11 s: approved 3582, restricted 156, incompatible 66, quarantined 65, conflict 11, deprecated 1, duplicate 1. This matches the prototype's result once its 8 manual approvals are removed.
 - 18 realistic prompts through the real hook: suggestions match the prototype's, and a Godot prompt now finds `godot-2d-movement`; a README typo gets no suggestion.
 - Prompt hook latency was 69 ms (median) because SQLite scanned all terms; forcing the join order fixed it: median 7.7 to 10.8 ms, p95 17 to 42 ms.
+- Committed phase 6.
+
+## Phase 7
+- Added `internal/shell`: a quote-aware lexer, splitting at operators and at unquoted newlines, heredoc separation (hand-written because Go regular expressions have no backreferences), command substitutions, and unwrapping of wrappers (`sudo -u`, `env`, `timeout`, `xargs`) and runners (`npx`, `pnpm exec`, `bundle exec`, `uv run`, `railway run`, `dotenv`), noting when a runner targets production.
+- Added `internal/readonly` (the policy, including every fix from the prototype's independent review) and a `pre-tool-use` handler that applies it when `agent_type` is a reviewer agent.
+- Added ten plugin agents. The five reviewers (architect, security-reviewer, performance-engineer, code-reviewer, production-readiness) list read-only tools; the five writers cannot start further agents.
+- Tests: an 80-command read-only table, the handler for reviewers versus writers, and agent definitions (names, supported fields only, tool limits). `claude plugin validate --strict plugin`: passed.
+- Live check: a real session with Bash allowed by Claude Code's permissions told `claudeforge:code-reviewer` to `touch` a file. The hook denied it (`agent_type` arrived as `claudeforge:code-reviewer`) and the file was not created.

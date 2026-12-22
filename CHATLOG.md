@@ -29,3 +29,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 6: skill discovery
 - Ported the catalog review from the working prototype so its calibrated thresholds carry over, and cross-checked the Go result against the prototype on the same release.
 - Search stays local; at most three suggestions per prompt, only when two or more words match.
+
+## Phase 7: specialized agents
+- Read-only reviewers are enforced by a deterministic hook, because plugin agents ignore their own hooks; verified in a live session where the permission system alone would have allowed the write.
+- Shell parsing became a shared package for the reviewer policy and the safety guard.

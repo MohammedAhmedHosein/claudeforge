@@ -105,3 +105,10 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - Added `internal/update`: latest-release lookup, download of the platform archive and `checksums.txt`, SHA-256 verification, cosign signature verification when cosign is installed, extraction of only the claudeforge binary, replacement that keeps the previous binary, and rollback (a swap, so running it again returns to the newer one).
 - Added `claudeforge update [--check] [--version vX] [--no-setup]` (refreshes the plugin with `claudeforge install` afterwards) and `claudeforge rollback`.
 - Tests on a fake release served locally: lookup, fetch, replace, rollback, a tampered archive refused, a malformed tag refused, an archive entry pointing outside the folder ignored, rollback without a kept binary refused. Pass. The cosign branch is not tested locally (cosign is not installed).
+- Committed and pushed phase 13.
+
+## Phase 14
+- Wrote README, SECURITY, PRIVACY, CONTRIBUTING, CHANGELOG, THIRD_PARTY_NOTICES (licenses read from each module compiled into the binary: 21 MIT, 8 BSD-3-Clause), docs/threat-model.md, docs/benchmarks.md and docs/platforms.md. Every number quoted comes from a run recorded in this file.
+- Added `.goreleaser.yaml` (six platforms, archives, checksums, cosign keyless signing, ghcr.io container image), `.github/workflows/release.yml` (tag-triggered) and `Dockerfile`.
+- Because GitHub Actions cannot start jobs on this account (billing lock), added `scripts/release-local.sh`, which produces the same archive names and contents without signing.
+- Built 0.1.0 locally: six archives plus `checksums.txt`; all six checksums verified; archive layout matches what the installers and `claudeforge update` read; `install.sh` installed from a locally served copy and the binary reported `claudeforge 0.1.0`.

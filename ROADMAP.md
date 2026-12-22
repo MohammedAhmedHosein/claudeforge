@@ -15,7 +15,7 @@ Status of the 0.1 development phases. Each phase ends with tests and a commit.
 - [x] 11. Analytics and terminal interface
 - [x] 12. Cross-platform compatibility (Linux and Windows run-time tests pending CI)
 - [x] 13. Updates and rollback
-- [ ] 14. Documentation and release
+- [x] 14. Documentation and release
 
 ## After 0.1
 - Windows installer tested on real hardware, not only CI.

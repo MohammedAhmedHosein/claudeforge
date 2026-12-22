@@ -53,3 +53,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 12: cross-platform compatibility
 - A Windows review found that PowerShell commands needed their own path handling in the guard; fixed with tests.
 - Linux and Windows run-time behaviour stays marked as not verified until CI can run.
+
+## Phase 14: documentation and release
+- The README quotes only measured numbers and states the per-session token cost alongside the savings.
+- The first release is built locally and published unsigned, and says so; signed releases and the container image come from the release workflow once GitHub Actions is available on the account.

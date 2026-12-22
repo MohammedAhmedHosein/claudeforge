@@ -5,7 +5,7 @@ ClaudeForge is one static binary per platform (no CGO): macOS, Linux and Windows
 | | macOS / Linux | Windows |
 |---|---|---|
 | Installer | `install/install.sh` (curl or wget, sha256sum or shasum) | `install/install.ps1` (PowerShell 5.1 or 7) |
-| Prerequisites (the plan is shown and the user asked once) | Claude Code via `https://claude.ai/install.sh`; git via Homebrew, apt, dnf, yum, pacman, zypper or apk; on a Mac without Homebrew it opens Apple's Command Line Tools installer and asks you to run the installer again | Claude Code via `https://claude.ai/install.ps1` (in a separate PowerShell); Git for Windows via `winget install Git.Git`, which accepts the winget source and Git license agreements; without winget, a link to download Git |
+| Prerequisites (the plan is shown and the user asked once) | Claude Code via `https://claude.ai/install.sh`; git via Homebrew, apt, dnf, yum, pacman, zypper or apk; on a Mac without Homebrew it opens Apple's Command Line Tools installer and asks you to run the installer again | Claude Code via `https://claude.ai/install.ps1` (in a separate PowerShell); Git for Windows via `winget install Git.Git`, which accepts the winget source and Git license agreements and may ask for administrator permission; without winget, a link to download Git. Claude Code's folder (`%USERPROFILE%\.local\bin`) is added to the user PATH when it is missing there |
 | Binary | `~/.local/bin/claudeforge` | `%LOCALAPPDATA%\Programs\claudeforge\bin\claudeforge.exe`, added to the user PATH |
 | ClaudeForge data | `~/.claudeforge` | `%USERPROFILE%\.claudeforge` |
 | Claude Code config | `$CLAUDE_CONFIG_DIR` or `~/.claude` | same, under `%USERPROFILE%` |

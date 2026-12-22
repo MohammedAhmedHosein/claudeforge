@@ -64,6 +64,17 @@ func machine(t *testing.T, withClaude bool) (home, bin string) {
 	return home, bin
 }
 
+// cleanEnv is the test process's environment without the developer's own ClaudeForge settings.
+func cleanEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "CLAUDEFORGE_") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
 func runInstaller(t *testing.T, server *httptest.Server, extra ...string) (string, string, error) {
 	home, bin := machine(t, true)
 	return runOn(t, server, home, bin, extra...)
@@ -75,7 +86,7 @@ func runOn(t *testing.T, server *httptest.Server, home, bin string, extra ...str
 	}
 	target := filepath.Join(t.TempDir(), "bin")
 	cmd := exec.Command("sh", "install.sh")
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
+	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
 		"CLAUDEFORGE_INSTALL_DIR="+target, "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin")
 	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
@@ -223,11 +234,30 @@ func TestPipedInstallSurvivesAChildThatReadsStdin(t *testing.T) {
 	script, _ := os.ReadFile("install.sh")
 	cmd := exec.Command("sh")
 	cmd.Stdin = strings.NewReader(string(script))
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
+	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
 		"CLAUDEFORGE_INSTALL_DIR="+filepath.Join(t.TempDir(), "bin"), "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin",
 		"CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "Installed: claudeforge 9.9.9") || !strings.Contains(string(out), "claudeforge 9.9.9 (install)") {
 		t.Fatalf("the piped installer stopped early: %v\n%s", err, out)
+	}
+}
+
+// The default install folder is also where Anthropic's installer puts claude: after installing
+// Claude Code, the installer must still tell the user to put that folder on PATH.
+func TestPathHintSurvivesInstallingClaudeCode(t *testing.T) {
+	home, bin := machine(t, false)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_INSTALL_DIR="+filepath.Join(home, ".local", "bin"),
+		"CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	if err != nil || !strings.Contains(out, "PATH: add ~/.local/bin to PATH so new terminals find claudeforge and claude") {
+		t.Fatalf("the PATH hint is missing after installing Claude Code: %v\n%s", err, out)
+	}
+}
+
+func TestRefusesABadClaudeInstallerBeforeDoingAnything(t *testing.T) {
+	home, bin := machine(t, true)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_CLAUDE_INSTALLER_URL=ftp://example.com/x")
+	if err == nil || !strings.Contains(out, "refusing to download the Claude Code installer") || strings.Contains(out, "Installed:") {
+		t.Fatalf("a bad installer URL must stop the run first: %v\n%s", err, out)
 	}
 }

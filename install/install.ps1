@@ -61,8 +61,16 @@ if ($tag -notmatch '^v\d') { Die "unexpected release tag '$tag'" }
 Step (Icon 0x1F4BB '-') 'System' "Windows $arch"
 
 # Prerequisites. Claude Code's Bash tool needs Git Bash and the skill catalog needs git; ClaudeForge
-# needs Claude Code 2.1.300 or newer. Missing ones are installed with the user's consent. Without a
-# console to ask, nothing is installed unless CLAUDEFORGE_YES=1.
+# needs Claude Code 2.1.300 or newer. The plan is shown and missing ones are installed with the
+# user's consent. Without a console to ask, nothing is installed unless CLAUDEFORGE_YES=1.
+function Add-UserPath([string]$Dir, [string]$What) {
+  # Saves $Dir on the user PATH so new terminals find $What (Windows only; CLAUDEFORGE_NO_PATH=1 skips).
+  if ($env:OS -ne 'Windows_NT' -or $env:CLAUDEFORGE_NO_PATH -eq '1') { return }
+  $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
+  if (($userPath -split ';') -contains $Dir) { return }
+  [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$Dir"), 'User')
+  Step (Icon 0x1F517 '-') 'PATH' "added $Dir to your user PATH so new terminals find $What; open a new terminal to use it"
+}
 $ClaudeReady = $true
 if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
   $MinClaude = [version]'2.1.300'
@@ -88,23 +96,33 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
     $parts += $ClaudeBin
     [Environment]::SetEnvironmentVariable($PathName, (($parts | Where-Object { $_ } | Select-Object -Unique) -join $sep), 'Process')
   }
-  function Get-ClaudeVersion {
-    $cmd = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $cmd) { return $null }
-    $out = ''
-    try { $out = [string](& $cmd.Source --version 2>$null | Select-Object -First 1) } catch { }
-    if ($out -match '(\d+\.\d+\.\d+)') { return [version]$Matches[1] }
-    return [version]'0.0.0'
+  function Find-Claude {
+    # A real program (claude.exe, or npm's claude.cmd), never a .ps1 shim, alias or function: those
+    # can be blocked by the execution policy or behave differently.
+    $cmd = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    return $null
   }
+  function Get-ClaudeVersion([string]$Path) {
+    # $null when the version cannot be read; the caller then trusts the program it found.
+    $ErrorActionPreference = 'Continue'
+    $out = ''
+    try { $out = [string](& $Path --version 2>$null | Select-Object -First 1) } catch { }
+    if ($out -match '(\d+\.\d+\.\d+)') { return [version]$Matches[1] }
+    return $null
+  }
+  function Show-Claude { if ($claudeVersion) { "Claude Code $claudeVersion" } else { 'Claude Code (version not readable)' } }
   Update-SessionPath
   $needGit = -not (Get-Command git -ErrorAction SilentlyContinue)
-  $claudeVersion = Get-ClaudeVersion
+  $claudePath = Find-Claude
+  $claudeVersion = if ($claudePath) { Get-ClaudeVersion $claudePath } else { $null }
+  $tooOld = [bool]($claudeVersion -and $claudeVersion -lt $MinClaude)
   $needs = @()
   if ($needGit) { $needs += 'Git' }
-  if (-not $claudeVersion) { $needs += 'Claude Code' }
-  elseif ($claudeVersion -lt $MinClaude) { $needs += "a newer Claude Code (found $claudeVersion, needs $MinClaude+)" }
+  if (-not $claudePath) { $needs += 'Claude Code' }
+  elseif ($tooOld) { $needs += "a newer Claude Code (found $claudeVersion, needs $MinClaude+)" }
   if ($needs.Count -eq 0) {
-    Step (Icon 0x2705 '+') 'Ready' "Claude Code $claudeVersion and Git found"
+    Step (Icon 0x2705 '+') 'Ready' "$(Show-Claude) and Git found"
   } else {
     Step (Icon 0x1F9F0 '!') 'Needs' ($needs -join ', ')
     $yes = $env:CLAUDEFORGE_YES -eq '1'
@@ -112,20 +130,20 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
     if ($yes -or $ask) {
       Write-Host '     This will:'
       if ($needGit) {
-        if (Get-Command winget -ErrorAction SilentlyContinue) { Write-Host '       Git:          run: winget install --id Git.Git (this accepts the winget source and Git license agreements)' }
+        if (Get-Command winget -ErrorAction SilentlyContinue) { Write-Host '       Git:          run: winget install --id Git.Git (accepts the winget source and Git license agreements; Windows may ask for administrator permission)' }
         else { Write-Host '       Git:          nothing (winget is missing): install Git from https://git-scm.com/downloads/win' }
       }
-      if (-not $claudeVersion) { Write-Host "       Claude Code:  download and run Anthropic's installer from $ClaudeInstaller" }
-      elseif ($claudeVersion -lt $MinClaude) { Write-Host '       Claude Code:  run: claude update' }
+      if (-not $claudePath) { Write-Host "       Claude Code:  download and run Anthropic's installer from $ClaudeInstaller, and add its folder to your user PATH" }
+      elseif ($tooOld) { Write-Host '       Claude Code:  run: claude update' }
     }
     if ($ask) {
       # A console started with -NonInteractive cannot prompt: treat that as "no".
       try { $answer = Read-Host '     Go ahead? [Y/n]'; $yes = $answer -notmatch '^\s*n' } catch { $yes = $false }
     }
     if (-not $yes) {
-      Step (Icon 0x1F4A1 '-') 'Skipped' 'install them yourself, then run `claudeforge install`:'
+      Step (Icon 0x1F4A1 '-') 'Skipped' 'install them yourself, then run `claudeforge install` (or run this again after: $env:CLAUDEFORGE_YES=''1''):'
       if ($needGit) { Write-Host '     Git:         winget install --id Git.Git -e   (or https://git-scm.com/downloads/win)' }
-      if (-not $claudeVersion -or $claudeVersion -lt $MinClaude) { Write-Host '     Claude Code: irm https://claude.ai/install.ps1 | iex   (or: claude update)' }
+      if (-not $claudePath -or $tooOld) { Write-Host '     Claude Code: irm https://claude.ai/install.ps1 | iex   (or: claude update)' }
     } else {
       if ($needGit) {
         if (Get-Command winget -ErrorAction SilentlyContinue) {
@@ -136,28 +154,28 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
         if (Get-Command git -ErrorAction SilentlyContinue) { Step (Icon 0x2705 '+') 'Git' 'installed' }
         else { Step (Icon 0x1F7E1 '!') 'Git' 'not installed: get it from https://git-scm.com/downloads/win (Claude Code then uses PowerShell for commands)' }
       }
-      if (-not $claudeVersion) {
+      if (-not $claudePath) {
         Step (Icon 0x1F4E5 '-') 'Claude' "installing Claude Code with Anthropic's installer ($ClaudeInstaller)"
         # A separate PowerShell, so the installer's own exit cannot close this window.
         $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } elseif ($OnWindows) { 'pwsh.exe' } else { 'pwsh' }
         $shell = Join-Path $PSHOME $exe # PowerShell itself, even when an editor or app hosts this script
         try { & $shell -NoProfile -Command { param($u) Invoke-RestMethod -UseBasicParsing -Uri $u | Invoke-Expression } -args $ClaudeInstaller } catch { }
         Update-SessionPath
-        if ($OnWindows -and $env:CLAUDEFORGE_NO_PATH -ne '1' -and (Test-Path (Join-Path $ClaudeBin 'claude.exe'))) {
-          $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
-          if (-not (($userPath -split ';') -contains $ClaudeBin)) { [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$ClaudeBin"), 'User') }
-        }
-      } elseif ($claudeVersion -lt $MinClaude) {
+      } elseif ($tooOld) {
         Step (Icon 0x1F504 '-') 'Claude' "updating Claude Code $claudeVersion"
-        try { & claude update } catch { }
+        try { & $claudePath update } catch { }
       }
-      $claudeVersion = Get-ClaudeVersion
-      if ($claudeVersion -and $claudeVersion -ge $MinClaude) { Step (Icon 0x2705 '+') 'Claude' "Claude Code $claudeVersion" }
-      else { Step (Icon 0x1F7E1 '!') 'Claude' "Claude Code $MinClaude or newer is still missing: see https://code.claude.com/docs/en/setup" }
+      $claudePath = Find-Claude
+      $claudeVersion = if ($claudePath) { Get-ClaudeVersion $claudePath } else { $null }
+      $tooOld = [bool]($claudeVersion -and $claudeVersion -lt $MinClaude)
+      if ($claudePath -and -not $tooOld) { Step (Icon 0x2705 '+') 'Claude' (Show-Claude) }
+      elseif ($claudePath) { Step (Icon 0x1F7E1 '!') 'Claude' "Claude Code $claudeVersion is older than $MinClaude and could not be updated: run ``claude update``" }
+      else { Step (Icon 0x1F7E1 '!') 'Claude' 'Claude Code is still missing: see https://code.claude.com/docs/en/setup' }
     }
-    $claudeVersion = Get-ClaudeVersion
-    $ClaudeReady = [bool]($claudeVersion -and $claudeVersion -ge $MinClaude)
+    $ClaudeReady = [bool]($claudePath -and -not $tooOld)
   }
+  # Claude Code in its usual folder but not on the saved PATH: new terminals would not find it.
+  if ($OnWindows -and (Test-Path (Join-Path $ClaudeBin 'claude.exe'))) { Add-UserPath $ClaudeBin 'claude' }
 }
 Step (Icon 0x1F516 '-') 'Release' ($tag + $(if (-not $env:CLAUDEFORGE_VERSION) { ' (latest)' } else { '' }))
 $archive = "claudeforge_$($tag.Substring(1))_windows_$arch.zip"
@@ -208,11 +226,7 @@ try {
   Step (Icon 0x1F4E6 '-') 'Installed' "$(& $target --version) at $target"
   if ($kept) { Step (Icon 0x23EA '-') 'Kept' 'the previous version, for `claudeforge rollback`' }
 
-  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-  if ($env:CLAUDEFORGE_NO_PATH -ne '1' -and -not (($userPath -split ';') -contains $InstallDir)) {
-    [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$InstallDir"), 'User')
-    Step (Icon 0x1F517 '-') 'PATH' "added $InstallDir to your user PATH; open a new terminal to use it"
-  }
+  Add-UserPath $InstallDir 'claudeforge'
   $env:Path = "$InstallDir;$env:Path"
 
   if ($env:CLAUDEFORGE_NO_SETUP -eq '1') { Step (Icon 0x1F389 '*') 'Done' 'skipped connecting to Claude Code; run `claudeforge install` when ready' }
@@ -221,7 +235,11 @@ try {
     if ($Fancy) { Write-Host '' }
     # In a console, the guided setup asks what to add; otherwise install the recommended set.
     $mode = if ($Fancy -and -not [Console]::IsInputRedirected -and $env:CLAUDEFORGE_STYLE -ne 'fancy') { 'setup' } else { 'install' }
-    & $target $mode; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $target $mode
+    if ($LASTEXITCODE -ne 0) {
+      # `exit` would close the window of someone who ran `irm | iex`, hiding the error.
+      if ($PSCommandPath) { exit $LASTEXITCODE } else { throw "claudeforge-install: setup ended with exit code $LASTEXITCODE; run ``claudeforge install`` to try again" }
+    }
   }
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue

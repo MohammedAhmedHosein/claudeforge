@@ -105,14 +105,23 @@ step 💻 System "$( [ "$os" = darwin ] && echo macOS || echo Linux ) $arch"
 # stdin: under `curl | sh` stdin is the rest of this script.
 MIN_CLAUDE=2.1.300
 CLAUDE_INSTALLER="${CLAUDEFORGE_CLAUDE_INSTALLER_URL:-https://claude.ai/install.sh}"
+USER_PATH="$PATH" # the PATH new terminals get; this run may add folders to its own copy
+case "$CLAUDE_INSTALLER" in
+  *@*) die "refusing a Claude Code installer URL with credentials or an @ in it: $CLAUDE_INSTALLER" ;;
+  https://* | http://127.0.0.1[:/]* | http://localhost[:/]*) ;;
+  *) die "refusing to download the Claude Code installer over an insecure connection: $CLAUDE_INSTALLER" ;;
+esac
 claude_bin() { command -v claude 2>/dev/null || { [ -x "$HOME/.local/bin/claude" ] && printf '%s\n' "$HOME/.local/bin/claude"; }; }
-claude_version() {
+claude_version() { # empty when Claude Code is missing, "unknown" when its version cannot be read
   c=$(claude_bin) || return 0
-  "$c" --version </dev/null 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1
+  v=$("$c" --version </dev/null 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1)
+  printf '%s\n' "${v:-unknown}"
 }
 older() { # true when version $1 is older than $2
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]
 }
+too_old() { [ -n "$cv" ] && [ "$cv" != unknown ] && older "$cv" "$MIN_CLAUDE"; }
+claude_usable() { [ -n "$cv" ] && ! too_old; }
 git_works() {
   # On a Mac without the Command Line Tools, /usr/bin/git is a stub that opens Apple's installer.
   if [ "$os" = darwin ] && [ "$(command -v git 2>/dev/null)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then return 1; fi
@@ -137,7 +146,7 @@ if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
   needs=
   [ -n "$have_git" ] || needs="git"
   if [ -z "$cv" ]; then needs="${needs:+$needs, }Claude Code"
-  elif older "$cv" "$MIN_CLAUDE"; then needs="${needs:+$needs, }a newer Claude Code (found $cv, needs $MIN_CLAUDE+)"
+  elif too_old; then needs="${needs:+$needs, }a newer Claude Code (found $cv, needs $MIN_CLAUDE+)"
   fi
   if [ -z "$needs" ]; then
     step ✅ Ready "Claude Code $cv and git found"
@@ -155,7 +164,7 @@ if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
         fi
       fi
       if [ -z "$cv" ]; then note "  Claude Code:  download and run Anthropic's installer from $CLAUDE_INSTALLER (with bash)"
-      elif older "$cv" "$MIN_CLAUDE"; then note "  Claude Code:  run: claude update"
+      elif too_old; then note "  Claude Code:  run: claude update"
       fi
     fi
     if [ -n "$ask" ]; then
@@ -164,9 +173,9 @@ if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
       case "$answer" in [nN]*) ;; *) yes=1 ;; esac
     fi
     if [ -z "$yes" ]; then
-      step ℹ️ Skipped "install them yourself, then run \`claudeforge install\`:"
+      step ℹ️ Skipped "install them yourself, then run \`claudeforge install\` (or run this again with CLAUDEFORGE_YES=1):"
       [ -n "$have_git" ] || note "git: ${plan_git:-your package manager (brew install git, sudo apt install git, ...)}"
-      [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE" || note "Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (or: claude update)"
+      claude_usable || note "Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (or: claude update)"
     else
       if [ -z "$have_git" ]; then
         if [ -n "$plan_git" ]; then
@@ -187,19 +196,22 @@ if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
         else
           step 🟡 Claude "Anthropic's installer needs bash, which is missing: install bash, then run this again"
         fi
-      elif older "$cv" "$MIN_CLAUDE"; then
+      elif too_old; then
         step 🔄 Claude "updating Claude Code $cv"
         "$(claude_bin)" update </dev/null || true
       fi
-      PATH="$HOME/.local/bin:$PATH"; export PATH # where Anthropic's installer puts claude
       cv=$(claude_version)
-      if [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE"; then step ✅ Claude "Claude Code $cv"
-      else step 🟡 Claude "Claude Code $MIN_CLAUDE or newer is still missing: see https://code.claude.com/docs/en/setup"
+      if claude_usable; then step ✅ Claude "Claude Code $cv"
+      elif [ -n "$cv" ]; then step 🟡 Claude "Claude Code $cv is older than $MIN_CLAUDE and could not be updated: run \`claude update\`"
+      else step 🟡 Claude "Claude Code is still missing: see https://code.claude.com/docs/en/setup"
       fi
     fi
     cv=$(claude_version)
-    [ -n "$cv" ] && ! older "$cv" "$MIN_CLAUDE" || claude_ok=
+    claude_usable || claude_ok=
   fi
+  # Anthropic's installer puts claude in ~/.local/bin, which may not be on PATH yet: use it for the
+  # rest of this run, and say so below if new terminals will not find it.
+  if [ -n "$cv" ] && ! command -v claude >/dev/null 2>&1; then PATH="$HOME/.local/bin:$PATH"; export PATH; fi
 fi
 
 tag="${CLAUDEFORGE_VERSION:-}"
@@ -260,11 +272,20 @@ cp "$work/claudeforge" "$target.new" && chmod 755 "$target.new" && mv -f "$targe
 step 📦 Installed "$("$target" --version) at $(tilde "$target")"
 [ -z "$kept" ] || step ⏪ Kept "the previous version, for \`claudeforge rollback\`"
 
-case ":$PATH:" in
-  *":$INSTALL_DIR:"*) ;;
-  *) step 🔗 PATH "add $(tilde "$INSTALL_DIR") to PATH so your terminal finds claudeforge:"
-     note "echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc), then open a new terminal" ;;
-esac
+# Compare with the PATH new terminals get, not this run's copy, which may have gained ~/.local/bin.
+missing_dirs= shown= finds=claudeforge
+case ":$USER_PATH:" in *":$INSTALL_DIR:"*) ;; *) missing_dirs="$INSTALL_DIR" shown="$(tilde "$INSTALL_DIR")" ;; esac
+if [ -x "$HOME/.local/bin/claude" ]; then
+  case ":$USER_PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) finds="claudeforge and claude"
+       [ "$HOME/.local/bin" = "$INSTALL_DIR" ] || { missing_dirs="${missing_dirs:+$missing_dirs:}$HOME/.local/bin"; shown="${shown:+$shown and }~/.local/bin"; } ;;
+  esac
+fi
+if [ -n "$missing_dirs" ]; then
+  step 🔗 PATH "add $shown to PATH so new terminals find $finds:"
+  note "echo 'export PATH=\"$missing_dirs:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc), then open a new terminal"
+fi
 
 if [ "${CLAUDEFORGE_NO_SETUP:-}" = "1" ]; then
   step 🎉 Done "skipped connecting to Claude Code; run \`claudeforge install\` when ready"

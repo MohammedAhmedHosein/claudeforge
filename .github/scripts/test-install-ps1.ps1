@@ -16,6 +16,7 @@ try {
   $env:CLAUDEFORGE_BASE_URL = 'http://127.0.0.1:8765'
   $env:CLAUDEFORGE_VERSION = $tag
   $env:CLAUDEFORGE_NO_SETUP = '1'
+  $env:CLAUDEFORGE_NO_PREREQS = '1'
   $env:CLAUDEFORGE_INSTALL_DIR = Join-Path $root 'bin'
   & ./install/install.ps1
   if (-not (Test-Path (Join-Path $root 'bin\claudeforge.exe'))) { throw 'binary was not installed' }

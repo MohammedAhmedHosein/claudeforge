@@ -40,6 +40,7 @@ type Options struct {
 	Source               string  // marketplace source: GitHub repo, URL or local path
 	ListingBudget        float64 // skillListingBudgetFraction to set; 0 leaves it alone
 	NoStatusLine         bool    // do not add the ClaudeForge status line
+	NoRules              bool    // do not merge ClaudeForge's permission rules
 	NoSpinner            bool    // do not add ClaudeForge spinner words and tips
 	Claude               string  // path of the claude binary; default from PATH
 	Out                  io.Writer
@@ -240,6 +241,9 @@ func Install(o Options) (*Manifest, error) {
 	}
 
 	want := Rules()
+	if o.NoRules {
+		want.Permissions = nil
+	}
 	want.Defaults = Looks(o.NoStatusLine, o.NoSpinner)
 	if o.ListingBudget > 0 {
 		want.Values = map[string]ojson.Value{"skillListingBudgetFraction": json.Number(fmt.Sprint(o.ListingBudget))}

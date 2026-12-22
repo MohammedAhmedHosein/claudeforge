@@ -69,6 +69,7 @@ func nextSteps(p *term.Printer) {
 	p.Hint("claudeforge --resume", "continue a conversation")
 	p.Hint("claudeforge ui", "dashboard: sessions, guard, gates, catalog")
 	p.Hint("claudeforge doctor", "check everything")
+	p.Hint("claudeforge setup", "change what ClaudeForge adds")
 	p.Blank()
 }
 

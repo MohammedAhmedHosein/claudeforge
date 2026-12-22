@@ -103,7 +103,9 @@ try {
   if ($env:CLAUDEFORGE_NO_SETUP -eq '1') { Step (Icon 0x1F389 '*') 'Done' 'skipped connecting to Claude Code; run `claudeforge install` when ready' }
   else {
     if ($Fancy) { Write-Host '' }
-    & $target install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # In a console, the guided setup asks what to add; otherwise install the recommended set.
+    $mode = if ($Fancy -and -not [Console]::IsInputRedirected -and $env:CLAUDEFORGE_STYLE -ne 'fancy') { 'setup' } else { 'install' }
+    & $target $mode; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue

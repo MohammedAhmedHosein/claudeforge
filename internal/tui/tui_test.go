@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -13,32 +15,158 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEnter}
 	case "right":
 		return tea.KeyMsg{Type: tea.KeyRight}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
 
-func TestTabsSearchAndQuit(t *testing.T) {
-	searched := ""
-	data := Data{Status: []string{"✔ plugin enabled"}, Stats: "Since 2026-12-15: 3 sessions", Guard: []string{"denied git push --force origin main"},
-		Search: func(q string) []string { searched = q; return []string{"redis  Configure Redis for caching"} }}
-	var m tea.Model = New(data, func() Data { return data })
-	if v := m.View(); !strings.Contains(v, "plugin enabled") || !strings.Contains(v, "3 sessions") {
-		t.Fatalf("overview: %s", v)
+func sample() Data {
+	now := time.Now()
+	var daily []Day
+	for i := 13; i >= 0; i-- {
+		daily = append(daily, Day{Date: now.AddDate(0, 0, -i), Sessions: i % 3, Actions: i * 4, Blocked: i % 5 / 4})
 	}
-	m, _ = m.Update(key("right"))
-	m, _ = m.Update(key("right"))
-	if v := m.View(); !strings.Contains(v, "git push --force") {
-		t.Fatalf("guard tab: %s", v)
+	return Data{
+		Version: "v9.9.9", Days: 7, Guard: true, Catalog: "v22.9.0", History: "metadata",
+		Health:   []Check{{"claude code", "ok", "2.1.355"}, {"claudeforge on PATH", "warn", "not on PATH"}},
+		Totals:   Totals{Sessions: 12, Prompts: 40, Actions: 340, Denied: 2, Asked: 1, Failed: 5, In: 1000, Out: 400, CacheRead: 9000, CacheWrite: 500, SavedBefore: 15800, SavedAfter: 1190, Shortened: 3},
+		Daily:    daily,
+		Tools:    []Count{{"Bash", 200}, {"Edit", 90}, {"Read", 50}},
+		Projects: []Count{{"/Users/x/Desktop/flixty", 8}, {"/Users/x/Desktop/claudeforge", 4}},
+		Sessions: []Session{
+			{ID: "aaaa1111", Started: now.Add(-5 * time.Minute), Project: "/p/flixty", Cwd: "/p/flixty", Model: "Opus 5.5", Prompts: 3, Actions: 20, Blocked: 1, Tokens: 120000, Open: true},
+			{ID: "bbbb2222", Started: now.Add(-26 * time.Hour), Project: "/p/claudeforge", Cwd: "/p/claudeforge", Model: "Sonnet 5.5", Prompts: 9, Actions: 70, Tokens: 900000},
+		},
+		Events: []Event{
+			{At: now.Add(-time.Minute), Outcome: "denied", Tool: "Bash", Target: "git push --force origin main", Reason: "rewrites the protected branch main"},
+			{At: now.Add(-time.Hour), Outcome: "asked", Tool: "Bash", Target: "railway up", Reason: "deploys to production"},
+		},
+		Gates: []Gate{{Project: "/p/flixty", At: now.Add(-time.Hour), Ready: 2, Verdicts: []Verdict{{"Compilation", "PASS", "bun run build"}, {"Security", "NOT VERIFIED", "needs a security review"}}}},
 	}
-	m, _ = m.Update(key("/"))
-	for _, r := range "redis cache" {
-		m, _ = m.Update(key(string(r)))
+}
+
+func run(m tea.Model, keys ...string) tea.Model {
+	for _, k := range keys {
+		m, _ = m.Update(key(k))
 	}
-	m, _ = m.Update(key("enter"))
-	if searched != "redis cache" || !strings.Contains(m.View(), "Configure Redis") {
-		t.Fatalf("search: %q %s", searched, m.View())
+	return m
+}
+
+func TestOverviewShowsCardsChartsAndHealth(t *testing.T) {
+	for _, width := range []int{70, 130} {
+		var m tea.Model = New(sample(), func(bool) Data { return sample() })
+		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 80})
+		v := m.View()
+		for _, want := range []string{"ClaudeForge", "guard on", "catalog v22.9.0", "Sessions", "2 blocked", "92%", "Activity", "Bash", "flixty", "Health", "claudeforge on PATH"} {
+			if !strings.Contains(v, want) {
+				t.Errorf("width %d: overview lacks %q", width, want)
+			}
+		}
+	}
+}
+
+func TestSessionsTimelineAndResume(t *testing.T) {
+	data := sample()
+	var asked string
+	data.Timeline = func(id string) []Event {
+		asked = id
+		return []Event{{At: time.Now(), Outcome: "ok", Tool: "Edit", Target: "src/app.ts"}}
+	}
+	var resumed Session
+	data.Resume = func(s Session) *exec.Cmd { resumed = s; return exec.Command("true") }
+	var m tea.Model = New(data, func(bool) Data { return data })
+	m = run(m, "2", "down", "enter")
+	if asked != "bbbb2222" || !strings.Contains(m.View(), "src/app.ts") {
+		t.Fatalf("timeline for %q:\n%s", asked, m.View())
+	}
+	if _, cmd := m.Update(key("c")); cmd == nil || resumed.ID != "bbbb2222" {
+		t.Fatalf("c should resume the selected session, got %+v", resumed)
+	}
+}
+
+func TestGuardFilterAndReason(t *testing.T) {
+	var m tea.Model = New(sample(), nil)
+	m = run(m, "3")
+	if v := m.View(); !strings.Contains(v, "git push --force origin main") || !strings.Contains(v, "rewrites the protected branch") {
+		t.Fatalf("guard tab:\n%s", v)
+	}
+	m = run(m, "f", "f") // blocked, then asked
+	if v := m.View(); strings.Contains(v, "git push --force") || !strings.Contains(v, "railway up") {
+		t.Fatalf("asked filter:\n%s", v)
+	}
+}
+
+func TestGatesShowVerdicts(t *testing.T) {
+	var m tea.Model = New(sample(), nil)
+	m = run(m, "4")
+	if v := m.View(); !strings.Contains(v, "not fully verified") || !strings.Contains(v, "needs a security review") {
+		t.Fatalf("gates tab:\n%s", v)
+	}
+}
+
+func TestSkillsSearchAsYouTypeWithPreview(t *testing.T) {
+	data := sample()
+	data.Search = func(q string) []Skill {
+		return []Skill{{ID: "redis-patterns", Description: "Redis caching", Kind: "library"}, {ID: "senior-backend", Description: "APIs", Kind: "native"}}
+	}
+	data.Preview = func(s Skill) string { return "# " + s.ID + "\nFull text of " + s.ID }
+	var m tea.Model = New(data, nil)
+	m = run(m, "5")
+	for _, r := range "redis" {
+		m = run(m, string(r))
+	}
+	v := m.View()
+	if !strings.Contains(v, "redis-patterns") || !strings.Contains(v, "Full text of redis-patterns") || !strings.Contains(v, "installed") {
+		t.Fatalf("skills tab:\n%s", v)
+	}
+	m = run(m, "down")
+	if !strings.Contains(m.View(), "Full text of senior-backend") {
+		t.Fatalf("preview did not follow the selection:\n%s", m.View())
+	}
+	if _, cmd := m.Update(key("q")); cmd != nil {
+		if _, quit := cmd().(tea.QuitMsg); quit {
+			t.Fatal("q must type into the search box, not quit")
+		}
+	}
+}
+
+func TestLiveRefreshKeepsHealthAndQuits(t *testing.T) {
+	calls := 0
+	reload := func(full bool) Data {
+		calls++
+		d := sample()
+		d.Totals.Sessions = 99
+		if !full {
+			d.Health = nil
+		}
+		return d
+	}
+	var m tea.Model = New(sample(), reload)
+	m, _ = m.Update(tickMsg(time.Now()))
+	v := m.View()
+	if calls != 1 || !strings.Contains(v, "99") || !strings.Contains(v, "claudeforge on PATH") {
+		t.Fatalf("tick refresh (calls %d):\n%s", calls, v)
+	}
+	m = run(m, "p")
+	m, _ = m.Update(tickMsg(time.Now()))
+	if calls != 1 || !strings.Contains(m.View(), "paused") {
+		t.Fatal("a paused dashboard must not refresh")
 	}
 	if _, cmd := m.Update(key("q")); cmd == nil {
 		t.Fatal("q did not quit")
+	}
+}
+
+func TestModelName(t *testing.T) {
+	for in, want := range map[string]string{"claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5", "claude-sonnet-4-5-20250929": "Sonnet 4.5",
+		"claude-fable-5-2[1m]": "Fable 5.2 [1m]", "Opus 5.5": "Opus 5.5", "": "–"} {
+		if got := ModelName(in); got != want {
+			t.Errorf("ModelName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

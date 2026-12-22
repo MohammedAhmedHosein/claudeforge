@@ -143,5 +143,11 @@ if [ "${CLAUDEFORGE_NO_SETUP:-}" = "1" ]; then
   step 🎉 Done "skipped connecting to Claude Code; run \`claudeforge install\` when ready"
 else
   [ -z "$fancy" ] || printf '\n' >&2
-  PATH="$INSTALL_DIR:$PATH" "$target" install
+  # In a terminal, the guided setup asks what to add; `curl | sh` keeps stdin for the script,
+  # so the setup reads the keyboard from /dev/tty. Elsewhere it installs the recommended set.
+  if [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null; then
+    PATH="$INSTALL_DIR:$PATH" "$target" setup </dev/tty
+  else
+    PATH="$INSTALL_DIR:$PATH" "$target" install
+  fi
 fi

@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/mai
 irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
 ```
 
-The installer downloads one release archive, checks its SHA-256 against `checksums.txt` (and its signature when [cosign](https://github.com/sigstore/cosign) is installed) and refuses to continue on a mismatch. It then backs up your Claude Code configuration, installs the plugin through the official `claude plugin` commands and merges a few permission rules. Prefer to read it first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
+The installer downloads one release archive, checks its SHA-256 against `checksums.txt` (and its signature when [cosign](https://github.com/sigstore/cosign) is installed) and refuses to continue on a mismatch. In a terminal it then opens the guided setup: tick what to add (permission rules, status line, spinner words and tips, the reviewed skill catalog from [agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills), history mode) and watch each step. It backs up your Claude Code configuration first and installs the plugin through the official `claude plugin` commands. In scripts and CI it installs the recommended set without asking. Prefer to read it first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
 
 Then start working:
 
@@ -48,7 +48,8 @@ Then start working:
 claudeforge                          # start Claude Code with ClaudeForge in this folder
 claudeforge ~/my-project             # ...or in a project folder
 claudeforge --resume                 # resume a conversation (any claude flag passes through)
-claudeforge ui                       # the dashboard: sessions, guard decisions, gates, catalog search
+claudeforge ui                       # live dashboard: activity, sessions to resume, guard, gates, skill search
+claudeforge setup                    # change what ClaudeForge adds, in a guided screen
 claudeforge catalog update --apply   # optional: download and review the pinned skill catalog
 claudeforge doctor                   # check everything
 ```
@@ -115,14 +116,15 @@ The start-up cost is paid once per session; a single shortened test run usually 
 | Command | What it does |
 |---|---|
 | `claudeforge` / `claudeforge <folder>` / `claudeforge --resume` / `claudeforge -- "<prompt>"` | Start or resume Claude Code with ClaudeForge; any `claude` flag passes through |
-| `claudeforge install` / `uninstall` | Install or remove the integration; both back up first |
+| `claudeforge setup` | Guided setup: choose the rules, status line, spinner, skill catalog and history mode |
+| `claudeforge install` / `uninstall` | Install (recommended set, no questions) or remove the integration; both back up first |
 | `claudeforge doctor` / `status` | Check the environment and the integration |
 | `claudeforge gate detect \| run \| baseline \| attest \| report` | Quality gates with the project's own commands |
 | `claudeforge catalog search \| show \| update \| apply \| rollback` | The reviewed skill catalog |
 | `claudeforge map [find \| impact \| changed]` | Dependency map of the repository |
 | `claudeforge run -- <command>` | Run a command with shortened output and the same exit code |
 | `claudeforge history status \| sessions \| show \| search \| export \| delete` | Local history and privacy controls |
-| `claudeforge stats` / `ui` | Analytics, and the interactive dashboard |
+| `claudeforge stats` / `ui` | Analytics, and the live dashboard (resume sessions, rerun gates, search skills) |
 | `claudeforge bench compress \| startup` | Measure savings yourself |
 | `claudeforge update` / `rollback` | Verified self-update, and going back |
 | `claudeforge backup [create \| list \| restore]` | Configuration backups |

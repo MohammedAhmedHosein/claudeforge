@@ -74,7 +74,7 @@ func statusItems(p *term.Printer, io IO) []string {
 	if m, err := setup.LoadManifest(home); err == nil && m != nil {
 		items = append(items, p.Glyph(term.Shield)+p.Paint(term.Emerald, "guard on"))
 	} else {
-		items = append(items, p.Glyph(term.Warn)+p.Paint(term.Amber, "not set up yet: run `claudeforge install`"))
+		items = append(items, p.Glyph(term.Warn)+p.Paint(term.Amber, "not set up yet: run `claudeforge setup`"))
 	}
 	catalog := "catalog off"
 	if db, err := store.Open(store.Path(home)); err == nil {

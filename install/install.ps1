@@ -9,6 +9,10 @@
 # `claudeforge install`. Environment variables match install.sh: CLAUDEFORGE_VERSION,
 # CLAUDEFORGE_INSTALL_DIR, CLAUDEFORGE_NO_SETUP, CLAUDEFORGE_BASE_URL, CLAUDEFORGE_API_URL, plus
 # CLAUDEFORGE_NO_PATH=1 to leave the user PATH alone and CLAUDEFORGE_STYLE=plain|fancy.
+# Before that it checks the prerequisites, Git and Claude Code 2.1.300 or newer, and offers to
+# install the missing ones (Git with winget, Claude Code with Anthropic's official installer):
+# CLAUDEFORGE_YES=1 installs them without asking, CLAUDEFORGE_NO_PREREQS=1 skips the check, and
+# CLAUDEFORGE_CLAUDE_INSTALLER_URL replaces Anthropic's installer URL (mirrors and tests).
 # The file is pure ASCII so Windows PowerShell 5.1 reads it correctly; icons and the logo are
 # built from character codes.
 $ErrorActionPreference = 'Stop'
@@ -55,6 +59,95 @@ if (-not $tag) {
 }
 if ($tag -notmatch '^v\d') { Die "unexpected release tag '$tag'" }
 Step (Icon 0x1F4BB '-') 'System' "Windows $arch"
+
+# Prerequisites. Claude Code's Bash tool needs Git Bash and the skill catalog needs git; ClaudeForge
+# needs Claude Code 2.1.300 or newer. Missing ones are installed with the user's consent. Without a
+# console to ask, nothing is installed unless CLAUDEFORGE_YES=1.
+$ClaudeReady = $true
+if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
+  $MinClaude = [version]'2.1.300'
+  $ClaudeInstaller = if ($env:CLAUDEFORGE_CLAUDE_INSTALLER_URL) { $env:CLAUDEFORGE_CLAUDE_INSTALLER_URL } else { 'https://claude.ai/install.ps1' }
+  if ($ClaudeInstaller -match '[@''"`\s]' -or ($ClaudeInstaller -notmatch '^https://' -and $ClaudeInstaller -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?/')) {
+    Die "refusing the Claude Code installer URL $ClaudeInstaller"
+  }
+  $OnWindows = $env:OS -eq 'Windows_NT'
+  $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+  $ClaudeBin = Join-Path (Join-Path $UserHome '.local') 'bin' # where Anthropic's installer puts claude
+  # Programs installed just now are not on this window's PATH yet: re-read the saved PATHs. (On
+  # Windows the name is Path, in any case; elsewhere, where the installer is tested, it is PATH.)
+  $PathName = if ($OnWindows) { 'Path' } else { 'PATH' }
+  function Update-SessionPath {
+    $sep = [IO.Path]::PathSeparator
+    $parts = @([string][Environment]::GetEnvironmentVariable($PathName, 'Process') -split [regex]::Escape([string]$sep))
+    if ($OnWindows) {
+      foreach ($scope in 'Machine', 'User') {
+        $value = [Environment]::GetEnvironmentVariable('Path', $scope)
+        if ($value) { $parts += $value -split ';' }
+      }
+    }
+    $parts += $ClaudeBin
+    [Environment]::SetEnvironmentVariable($PathName, (($parts | Where-Object { $_ } | Select-Object -Unique) -join $sep), 'Process')
+  }
+  function Get-ClaudeVersion {
+    $cmd = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $null }
+    $out = ''
+    try { $out = [string](& $cmd.Source --version 2>$null | Select-Object -First 1) } catch { }
+    if ($out -match '(\d+\.\d+\.\d+)') { return [version]$Matches[1] }
+    return [version]'0.0.0'
+  }
+  Update-SessionPath
+  $needGit = -not (Get-Command git -ErrorAction SilentlyContinue)
+  $claudeVersion = Get-ClaudeVersion
+  $needs = @()
+  if ($needGit) { $needs += 'Git' }
+  if (-not $claudeVersion) { $needs += 'Claude Code' }
+  elseif ($claudeVersion -lt $MinClaude) { $needs += "a newer Claude Code (found $claudeVersion, needs $MinClaude+)" }
+  if ($needs.Count -eq 0) {
+    Step (Icon 0x2705 '+') 'Ready' "Claude Code $claudeVersion and Git found"
+  } else {
+    Step (Icon 0x1F9F0 '!') 'Needs' ($needs -join ', ')
+    $yes = $env:CLAUDEFORGE_YES -eq '1'
+    if (-not $yes -and $Fancy -and -not [Console]::IsInputRedirected -and $env:CLAUDEFORGE_STYLE -ne 'fancy') {
+      $answer = Read-Host '     Install them now? [Y/n]'
+      $yes = $answer -notmatch '^\s*n'
+    }
+    if (-not $yes) {
+      Step (Icon 0x1F4A1 '-') 'Skipped' 'install them yourself, then run `claudeforge install`:'
+      if ($needGit) { Write-Host '     Git:         winget install --id Git.Git -e   (or https://git-scm.com/downloads/win)' }
+      if (-not $claudeVersion -or $claudeVersion -lt $MinClaude) { Write-Host '     Claude Code: irm https://claude.ai/install.ps1 | iex   (or: claude update)' }
+    } else {
+      if ($needGit) {
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+          Step (Icon 0x1F4E5 '-') 'Git' 'installing Git for Windows with winget (its license terms apply)'
+          try { & winget install --id Git.Git --exact --source winget --silent --accept-package-agreements --accept-source-agreements } catch { }
+          Update-SessionPath
+        }
+        if (Get-Command git -ErrorAction SilentlyContinue) { Step (Icon 0x2705 '+') 'Git' 'installed' }
+        else { Step (Icon 0x1F7E1 '!') 'Git' 'not installed: get it from https://git-scm.com/downloads/win (Claude Code then uses PowerShell for commands)' }
+      }
+      if (-not $claudeVersion) {
+        Step (Icon 0x1F4E5 '-') 'Claude' "installing Claude Code with Anthropic's installer ($ClaudeInstaller)"
+        # A separate PowerShell, so the installer's own exit cannot close this window.
+        $shell = (Get-Process -Id $PID).Path
+        try { & $shell -NoProfile -Command { param($u) Invoke-RestMethod -UseBasicParsing -Uri $u | Invoke-Expression } -args $ClaudeInstaller } catch { }
+        Update-SessionPath
+        if ($OnWindows -and $env:CLAUDEFORGE_NO_PATH -ne '1' -and (Test-Path (Join-Path $ClaudeBin 'claude.exe'))) {
+          $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not (($userPath -split ';') -contains $ClaudeBin)) { [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$ClaudeBin"), 'User') }
+        }
+      } elseif ($claudeVersion -lt $MinClaude) {
+        Step (Icon 0x1F504 '-') 'Claude' "updating Claude Code $claudeVersion"
+        try { & claude update } catch { }
+      }
+      $claudeVersion = Get-ClaudeVersion
+      if ($claudeVersion -and $claudeVersion -ge $MinClaude) { Step (Icon 0x2705 '+') 'Claude' "Claude Code $claudeVersion" }
+      else { Step (Icon 0x1F7E1 '!') 'Claude' "Claude Code $MinClaude or newer is still missing: see https://code.claude.com/docs/en/setup" }
+    }
+    $claudeVersion = Get-ClaudeVersion
+    $ClaudeReady = [bool]($claudeVersion -and $claudeVersion -ge $MinClaude)
+  }
+}
 Step (Icon 0x1F516 '-') 'Release' ($tag + $(if (-not $env:CLAUDEFORGE_VERSION) { ' (latest)' } else { '' }))
 $archive = "claudeforge_$($tag.Substring(1))_windows_$arch.zip"
 
@@ -112,6 +205,7 @@ try {
   $env:Path = "$InstallDir;$env:Path"
 
   if ($env:CLAUDEFORGE_NO_SETUP -eq '1') { Step (Icon 0x1F389 '*') 'Done' 'skipped connecting to Claude Code; run `claudeforge install` when ready' }
+  elseif (-not $ClaudeReady) { Step (Icon 0x1F389 '*') 'Done' 'ClaudeForge is installed; once Claude Code is installed, open a new PowerShell and run `claudeforge install`' }
   else {
     if ($Fancy) { Write-Host '' }
     # In a console, the guided setup asks what to add; otherwise install the recommended set.

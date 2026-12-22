@@ -48,14 +48,35 @@ func release(t *testing.T, tamper bool) *httptest.Server {
 	return server
 }
 
+// fakeClaude is a stand-in for Claude Code: it reports the version stored in $HOME/.claude-version
+// (2.1.400 by default) and `claude update` moves it to 2.1.400.
+const fakeClaude = "#!/bin/sh\nv=$(cat \"$HOME/.claude-version\" 2>/dev/null || echo 2.1.400)\n" +
+	"case \"$1\" in --version) echo \"$v (Claude Code)\" ;; update) echo 2.1.400 > \"$HOME/.claude-version\"; echo updated ;; esac\n"
+
+// machine is a fake home with stand-ins for the prerequisites; withClaude puts Claude Code on PATH.
+func machine(t *testing.T, withClaude bool) (home, bin string) {
+	t.Helper()
+	home, bin = t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho 'git version 2.40.0'\n"), 0o755)
+	if withClaude {
+		os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaude), 0o755)
+	}
+	return home, bin
+}
+
 func runInstaller(t *testing.T, server *httptest.Server, extra ...string) (string, string, error) {
+	home, bin := machine(t, true)
+	return runOn(t, server, home, bin, extra...)
+}
+
+func runOn(t *testing.T, server *httptest.Server, home, bin string, extra ...string) (string, string, error) {
 	if runtime.GOOS == "windows" {
 		t.Skip("install.sh is for macOS and Linux")
 	}
 	target := filepath.Join(t.TempDir(), "bin")
 	cmd := exec.Command("sh", "install.sh")
 	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
-		"CLAUDEFORGE_INSTALL_DIR="+target, "PATH=/usr/bin:/bin:/usr/sbin:/sbin")
+		"CLAUDEFORGE_INSTALL_DIR="+target, "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin")
 	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
 	return target, string(out), err
@@ -93,7 +114,7 @@ func TestKeepsThePreviousBinaryAndHonoursNoSetup(t *testing.T) {
 		t.Fatalf("setup ran or install failed: %v\n%s", err, out)
 	}
 	cmd := exec.Command("sh", "install.sh")
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_INSTALL_DIR="+target, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9")
+	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_INSTALL_DIR="+target, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9", "CLAUDEFORGE_NO_PREREQS=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("second install failed: %v\n%s", err, out)
 	}
@@ -122,5 +143,70 @@ func TestRefusesInsecureDownloadURLs(t *testing.T) {
 	_, out, err := runInstaller(t, server, "CLAUDEFORGE_BASE_URL=http://example.com/releases", "CLAUDEFORGE_VERSION=v9.9.9")
 	if err == nil || !strings.Contains(out, "insecure connection") {
 		t.Fatalf("plain http to a remote host must be refused: %v\n%s", err, out)
+	}
+}
+
+// withClaudeInstaller serves a stand-in for Anthropic's installer that puts claude in ~/.local/bin.
+func withClaudeInstaller(t *testing.T) string {
+	t.Helper()
+	script := "#!/bin/bash\nmkdir -p \"$HOME/.local/bin\"\ncat > \"$HOME/.local/bin/claude\" <<'EOF'\n" + fakeClaude + "EOF\nchmod +x \"$HOME/.local/bin/claude\"\n"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(script)) }))
+	t.Cleanup(server.Close)
+	return server.URL + "/install.sh"
+}
+
+func TestReportsReadyPrerequisites(t *testing.T) {
+	_, out, err := runInstaller(t, release(t, false))
+	if err != nil || !strings.Contains(out, "Ready: Claude Code 2.1.400 and git found") {
+		t.Fatalf("prerequisites not reported ready: %v\n%s", err, out)
+	}
+}
+
+func TestInstallsMissingClaudeCodeWhenAllowed(t *testing.T) {
+	home, bin := machine(t, false)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	if err != nil {
+		t.Fatalf("installer failed: %v\n%s", err, out)
+	}
+	for _, want := range []string{"Needs: Claude Code", "Claude: Claude Code 2.1.400", "claudeforge 9.9.9 (install)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestLeavesMissingClaudeCodeAloneWithoutConsent(t *testing.T) {
+	home, bin := machine(t, false)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	if err != nil {
+		t.Fatalf("installer failed: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat(filepath.Join(home, ".local", "bin", "claude")); statErr == nil {
+		t.Fatal("Claude Code was installed without consent")
+	}
+	for _, want := range []string{"Skipped: install them yourself", "curl -fsSL https://claude.ai/install.sh | bash", "once Claude Code is installed, run `claudeforge install`"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "(install)") {
+		t.Errorf("connecting to a missing Claude Code must be skipped:\n%s", out)
+	}
+}
+
+func TestUpdatesAnOldClaudeCode(t *testing.T) {
+	home, bin := machine(t, true)
+	os.WriteFile(filepath.Join(home, ".claude-version"), []byte("2.1.100\n"), 0o644)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1")
+	if err != nil || !strings.Contains(out, "updating Claude Code 2.1.100") || !strings.Contains(out, "Claude: Claude Code 2.1.400") {
+		t.Fatalf("an old Claude Code was not updated: %v\n%s", err, out)
+	}
+}
+
+func TestRefusesAnInsecureClaudeInstaller(t *testing.T) {
+	home, bin := machine(t, false)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL=http://example.com/install.sh")
+	if err == nil || !strings.Contains(out, "insecure connection") {
+		t.Fatalf("a plain-http Claude Code installer must be refused: %v\n%s", err, out)
 	}
 }

@@ -85,11 +85,11 @@ bootstrap() {
   trap 'rmdir "$lock" 2>/dev/null' EXIT
   trap 'rmdir "$lock" 2>/dev/null; exit 130' INT TERM HUP
   if [ -n "$windows" ]; then
-    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" CLAUDEFORGE_NO_SETUP=1 \
+    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_NO_PREREQS=1 \
       CLAUDEFORGE_NO_PATH=1 CLAUDEFORGE_STYLE=plain CLAUDEFORGE_CHECKSUMS_FILE="$(cygpath -w "$root/checksums.txt")" \
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" </dev/null >"$log" 2>&1
   else
-    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$forge_home/bin" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_STYLE=plain \
+    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$forge_home/bin" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_NO_PREREQS=1 CLAUDEFORGE_STYLE=plain \
       CLAUDEFORGE_CHECKSUMS_FILE="$root/checksums.txt" sh "$root/scripts/install.sh" </dev/null >"$log" 2>&1
   fi
   status=$?

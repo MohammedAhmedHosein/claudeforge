@@ -1,0 +1,35 @@
+// Template: replace every <...> with the project's own command (see `claudeforge gate detect`).
+pipeline {
+  agent any
+  options { timeout(time: 60, unit: 'MINUTES'); disableConcurrentBuilds() }
+  stages {
+    stage('Install') { steps { sh '<install dependencies from the lockfile>' } }
+    stage('Build') { steps { sh '<build>' } }
+    stage('Static checks') {
+      parallel {
+        stage('Types') { steps { sh '<type check>' } }
+        stage('Lint') { steps { sh '<lint>' } }
+      }
+    }
+    stage('Tests') {
+      steps {
+        sh '<unit tests>'
+        sh '<run migrations on a disposable database, twice>'
+        sh '<integration tests>'
+      }
+    }
+    stage('Security') { steps { sh '<secret scan>'; sh '<dependency scan>'; sh '<static analysis>' } }
+    stage('Package') { when { branch 'main' } steps { sh '<build the artifact once, tagged with $GIT_COMMIT>' } }
+    stage('QA') { when { branch 'main' } steps { sh '<deploy to QA>'; sh '<smoke test QA>' } }
+    stage('UAT') { when { branch 'main' } steps { sh '<deploy to UAT>'; sh '<acceptance tests>' } }
+    stage('Approve production') {
+      when { branch 'main' }
+      steps { input message: 'Deploy this build to production?', submitter: '<approver group>' }
+    }
+    stage('Production') {
+      when { branch 'main' }
+      steps { sh '<deploy the same artifact>'; sh '<smoke test>' }
+      post { failure { sh '<roll back to the previous version and alert the team>' } }
+    }
+  }
+}

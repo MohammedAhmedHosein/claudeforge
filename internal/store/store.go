@@ -51,6 +51,12 @@ var Migrations = []string{
 	// 2: output compression savings, measured in characters
 	`CREATE TABLE compressions (at TEXT NOT NULL, session_id TEXT, command TEXT, before_chars INTEGER NOT NULL, after_chars INTEGER NOT NULL, via TEXT NOT NULL);
 	 CREATE INDEX compressions_at ON compressions (at);`,
+	// 3: per-session working state and quality gate results
+	`CREATE TABLE session_files (session_id TEXT NOT NULL, path TEXT NOT NULL, edited_at REAL NOT NULL, syntax_error TEXT, PRIMARY KEY (session_id, path));
+	 CREATE TABLE session_checks (session_id TEXT NOT NULL, command TEXT NOT NULL, ok INTEGER NOT NULL, at REAL NOT NULL);
+	 CREATE TABLE session_flags (session_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (session_id, key));
+	 CREATE TABLE gate_results (project TEXT PRIMARY KEY, at TEXT NOT NULL, fingerprint TEXT NOT NULL, data TEXT NOT NULL);
+	 CREATE TABLE gate_baselines (project TEXT PRIMARY KEY, data TEXT NOT NULL);`,
 }
 
 // LogCompression records one shortened output.

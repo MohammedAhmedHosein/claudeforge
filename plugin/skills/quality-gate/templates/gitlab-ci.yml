@@ -1,0 +1,59 @@
+# Template: replace every <...> with the project's own command (see `claudeforge gate detect`).
+stages: [verify, security, package, qa, uat, production]
+
+default:
+  image: <pinned build image>
+  interruptible: true
+
+verify:
+  stage: verify
+  services: ["postgres:17"] # delete when integration tests need no database
+  variables: { POSTGRES_PASSWORD: ci, DATABASE_URL: "postgres://postgres:ci@postgres:5432/postgres" }
+  script:
+    - <install dependencies from the lockfile>
+    - <build>
+    - <type check>
+    - <lint>
+    - <unit tests>
+    - <run migrations, twice>
+    - <integration tests>
+
+security:
+  stage: security
+  script:
+    - <secret scan>
+    - <dependency scan, failing on high severity>
+    - <static analysis>
+
+package:
+  stage: package
+  rules: [{ if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH" }]
+  script: [<build the artifact once, tagged with $CI_COMMIT_SHA>]
+
+.deploy:
+  interruptible: false
+  rules: [{ if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH" }]
+
+qa:
+  extends: .deploy
+  stage: qa
+  environment: qa
+  script: [<deploy to QA>, <smoke test QA>]
+
+uat:
+  extends: .deploy
+  stage: uat
+  environment: uat
+  script: [<deploy to UAT>, <acceptance tests on UAT>]
+
+production:
+  stage: production
+  interruptible: false
+  environment: production
+  resource_group: production
+  rules:
+    - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+      when: manual # protect this environment so only approvers can start it
+  script:
+    - <deploy the same artifact>
+    - <smoke test> || (<roll back to the previous version>; exit 1)

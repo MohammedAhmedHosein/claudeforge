@@ -1,0 +1,684 @@
+// Package guard is ClaudeForge's deterministic safety policy for shell commands and file writes.
+//
+// "deny" is for actions never acceptable from an agent (wiping a home folder, force-pushing a
+// protected branch, sending a secrets file). "ask" is for high-risk actions the user may want
+// (deploys, destructive SQL, infrastructure changes). The guard reads command text: it stops the
+// mistakes an agent makes in ordinary work, not deliberate evasion. Permission rules are the
+// second layer.
+package guard
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/MohammedAhmedHosein/claudeforge/internal/secrets"
+	"github.com/MohammedAhmedHosein/claudeforge/internal/shell"
+)
+
+// Verdict is the guard's answer; an empty Decision means the command is fine.
+type Verdict struct{ Decision, Reason string }
+
+var (
+	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
+	systemDirs   = regexp.MustCompile(`^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?)$`)
+	homeFolder   = regexp.MustCompile(`^(~|\$\{?HOME\}?|/Users/[^/]+|/home/[^/]+)/([^/*]+)/?\*?$`)
+	personal     = set("Desktop Documents Downloads Pictures Movies Music .ssh .claude .config .gnupg .aws .kube")
+	sqlClients   = set("psql mysql mariadb sqlite3 sqlcmd sqlplus cockroach clickhouse-client duckdb mongosh mongo")
+	destructive  = regexp.MustCompile(`(?is)\bdrop\s+(database|schema|table|column|role|user)\b|\btruncate\b|\balter\s+table\b[^;]*\bdrop\b|\bdropdatabase\s*\(|\.drop\s*\(\s*\)|\bdeletemany\s*\(\s*(\{\s*\})?\s*\)`)
+	unbounded    = regexp.MustCompile(`(?is)\b(delete\s+from\s+[\w."` + "`" + `]+|update\s+[\w."` + "`" + `]+\s+set\b)`)
+	whereWord    = regexp.MustCompile(`(?i)\bwhere\b`)
+	mutating     = regexp.MustCompile(`(?i)\b(insert\s+into|update\s+\S+\s+set|delete\s+from|alter\s+\w+|create\s+(table|index|or)|grant|revoke)\b`)
+	quotedValue  = regexp.MustCompile(`(?i)(=|,|\(|\blike)\s*'[^']*'`)
+	secretFile   = regexp.MustCompile(`(^|[/@=])(\.env(\.[\w.-]+)?|id_(rsa|ed25519|ecdsa)|[\w.-]+\.(pem|p12|pfx|key)|credentials(\.json)?|\.netrc|\.npmrc)$`)
+	exampleEnv   = regexp.MustCompile(`\.env\.(example|sample|template)\b`)
+	forkBomb     = regexp.MustCompile(`:\s*\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}`)
+	downloadRun  = regexp.MustCompile(`\b(ba|z)?sh\s+(-c\s+["']?(\$\(|__RUNTIME__|` + "`" + `)|<\s*\()\s*(curl|wget)?|\b(source|\.|eval)\s+["']?(<|\$)\s*\(\s*(curl|wget)\b`)
+	deployWord   = regexp.MustCompile(`(?i)(?:^|[:_-])(deploy|release|publish|ship)([:_.-]?)([a-z]*)`)
+	notDeploy    = set("note notes plan check dry test tests spec doc docs status preview log logs type types")
+	dbErase      = regexp.MustCompile(`(?i)(^|[:_-])(db|database)[:_-](reset|drop|wipe|fresh|nuke|clean)`)
+	envProd      = regexp.MustCompile(`(?i)--(env-file|env|environment|stage|profile|context)[= ]\S*prod`)
+	readVerbs    = regexp.MustCompile(`\b(logs?|status|list|get|describe|diff|plan)\b`)
+	dryRun       = regexp.MustCompile(`(^| )--dry-?run(=(client|server|true))?( |$)`)
+	builders     = set("webpack vite next ng nuxt rollup esbuild parcel gatsby astro tsc turbo nx expo react-scripts docker")
+	interpreter  = set("python python3 node perl ruby")
+	agents       = set("claude codex opencode gemini")
+	tlsOff       = set("NODE_TLS_REJECT_UNAUTHORIZED=0 GIT_SSL_NO_VERIFY=1 GIT_SSL_NO_VERIFY=true PYTHONHTTPSVERIFY=0")
+	bypass       = regexp.MustCompile(`--dangerously-?skip-?permissions|--dangerously-bypass|\bbypassPermissions\b`)
+	localHosts   = set("localhost 127.0.0.1 ::1 db postgres mysql redis host.docker.internal")
+	urlHost      = regexp.MustCompile(`\w+://(?:[^\s'"@/]*@)?([\w.-]+)[:/]`)
+	hostFlag     = regexp.MustCompile(`(?:^| )(?:-h|--host)[ =]?([\w.-]+)`)
+	scriptValues = set("-C --directory -f --file --makefile -F --filter --dir --prefix -w --workspace -p --project -s --settings -I")
+)
+
+func set(words string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		out[w] = true
+	}
+	return out
+}
+
+// Command checks a shell command line run in cwd.
+func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
+
+func inspect(command, cwd string, depth int) Verdict {
+	if depth > 4 {
+		return Verdict{"ask", "it nests shells too deeply to check"}
+	}
+	text, docs := shell.SplitHeredocs(command)
+	inner, flat := shell.Substitutions(text)
+	var verdicts []Verdict
+	for _, in := range inner {
+		verdicts = append(verdicts, inspect(in, cwd, depth+1))
+	}
+	if forkBomb.MatchString(text) {
+		return Verdict{"deny", "it is a fork bomb"}
+	}
+	if downloadRun.MatchString(flat) && strings.Contains(text, "curl") || downloadRun.MatchString(flat) && strings.Contains(text, "wget") {
+		verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
+	}
+	for _, doc := range docs {
+		words := map[string]bool{}
+		for _, w := range doc.Words {
+			words[w] = true
+		}
+		readBy := func(names map[string]bool) bool {
+			for w := range words {
+				if names[w] {
+					return true
+				}
+			}
+			return false
+		}
+		switch {
+		case readBy(shell.Shells) || words["ssh"]:
+			verdicts = append(verdicts, inspect(doc.Body, cwd, depth+1))
+		case readBy(sqlClients):
+			verdicts = append(verdicts, checkSQL(doc.Body, command))
+		}
+	}
+	previous := ""
+	var before []string
+	for _, seg := range shell.Segments(flat) {
+		c := shell.Unwrap(seg.Argv, isTool)
+		verdicts = append(verdicts, check(c, cwd, command, depth))
+		if seg.Op == "|" {
+			if (previous == "curl" || previous == "wget") && (shell.Shells[c.Program] || interpreter[c.Program]) && len(nonFlags(c.Args)) == 0 {
+				verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
+			}
+			if sqlClients[c.Program] {
+				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command))
+			}
+			if c.Program == "curl" || c.Program == "wget" || c.Program == "nc" || c.Program == "ssh" {
+				for _, a := range before {
+					if isSecretFile(a) {
+						verdicts = append(verdicts, Verdict{"deny", "it sends a secrets file over the network"})
+					}
+				}
+			}
+		}
+		previous, before = c.Program, c.Args
+	}
+	for _, wanted := range []string{"deny", "ask"} {
+		for _, v := range verdicts {
+			if v.Decision == wanted {
+				return v
+			}
+		}
+	}
+	return Verdict{}
+}
+
+func nonFlags(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func isTool(name string) bool {
+	_, ok := ask[name]
+	return ok && name != "npm"
+}
+
+func check(c shell.Command, cwd, command string, depth int) Verdict {
+	program, args := c.Program, c.Args
+	rest := strings.Join(args, " ")
+	if shell.Shells[program] {
+		for i, a := range args {
+			if regexp.MustCompile(`^-\w*c\w*$`).MatchString(a) {
+				for _, s := range args[i+1:] {
+					if !strings.HasPrefix(s, "-") {
+						return inspect(s, cwd, depth+1)
+					}
+				}
+			}
+		}
+	}
+	if program == "eval" {
+		return inspect(rest, cwd, depth+1)
+	}
+	if inner := innerCommand(program, args); inner != "" {
+		if v := inspect(inner, cwd, depth+1); v.Decision != "" {
+			return v
+		}
+		if program == "ssh" {
+			for _, a := range args[:min(3, len(args))] {
+				if shell.Production(a) {
+					return Verdict{"ask", "it runs a command on a production server"}
+				}
+			}
+		}
+	}
+	switch program {
+	case "rm":
+		return checkRm(args)
+	case "git":
+		return checkGit(args, cwd)
+	case "find":
+		if regexp.MustCompile(`-delete\b|-exec(dir)? +(/bin/)?rm\b`).MatchString(rest) && len(args) > 0 && systemDirs.MatchString(args[0]) {
+			return Verdict{"deny", "it deletes files from a system or home folder"}
+		}
+	}
+	if strings.HasPrefix(program, "mkfs") || (program == "dd" && regexp.MustCompile(`\bof=/dev/(r?disk|sd|nvme)`).MatchString(rest)) ||
+		(program == "diskutil" && regexp.MustCompile(`(?i)\b(erase|partition|zeroDisk|secureErase)`).MatchString(rest)) {
+		return Verdict{"deny", "it overwrites a disk"}
+	}
+	if (program == "chmod" || program == "chown") && regexp.MustCompile(`(^| )-\w*R`).MatchString(rest) {
+		for _, a := range args {
+			if systemDirs.MatchString(a) {
+				return Verdict{"deny", "it changes permissions on a system or home folder"}
+			}
+		}
+	}
+	if agents[program] && bypass.MatchString(rest) {
+		return Verdict{"deny", "it starts an agent with permission checks turned off"}
+	}
+	switch program {
+	case "curl", "wget", "http", "scp", "rsync", "nc", "ftp":
+		if v := checkUpload(program, args, rest); v.Decision != "" {
+			return v
+		}
+	}
+	if sqlClients[program] {
+		if v := checkSQL(rest+" "+sqlFiles(args, cwd), command); v.Decision != "" {
+			return v
+		}
+	}
+	for _, a := range c.Assignments {
+		if tlsOff[a] {
+			return Verdict{"ask", "it turns off TLS certificate checks"}
+		}
+	}
+	if v := checkScripts(program, args, rest); v.Decision != "" {
+		return v
+	}
+	if envProd.MatchString(rest) && !builders[program] && !contains(args, "build") && !readVerbs.MatchString(rest) {
+		return Verdict{"ask", "it targets production"}
+	}
+	if c.RemoteEnv == "prod" {
+		return Verdict{"ask", "it runs with production settings"}
+	}
+	if (program == "python" || program == "python3") && regexp.MustCompile(`manage\.py (flush|reset_db|sqlflush)\b`).MatchString(rest) ||
+		(program == "rails" || program == "rake") && regexp.MustCompile(`\bdb:(drop|reset|schema:load)`).MatchString(rest) {
+		return Verdict{"ask", "it erases database data"}
+	}
+	if program == "php" && len(args) > 0 && args[0] == "artisan" && regexp.MustCompile(`(^| )(migrate:(fresh|reset|refresh|rollback)|db:wipe|migrate\b.*--force)`).MatchString(rest) {
+		return Verdict{"ask", "it erases or migrates a database"}
+	}
+	name := program
+	if a, ok := aliases[program]; ok {
+		name = a
+	}
+	if cloud[name] != "" {
+		if !dryRun.MatchString(rest) && cloudChange(name, args) {
+			return Verdict{"ask", "it " + cloud[name]}
+		}
+		return Verdict{}
+	}
+	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
+		return Verdict{"ask", "it affects the whole computer"}
+	}
+	if dryRun.MatchString(rest) {
+		return Verdict{}
+	}
+	rule, ok := ask[name]
+	if !ok {
+		return Verdict{}
+	}
+	starts := []string{rest}
+	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		plain := 0
+		for i, a := range args {
+			if !strings.HasPrefix(a, "-") && plain < 2 {
+				starts = append(starts, strings.Join(args[i:], " "))
+				plain++
+			}
+		}
+	}
+	for _, start := range starts {
+		if rule.pattern.MatchString(start) {
+			if local := localOK[name]; local != nil && c.RemoteEnv == "" && local(start) && !remoteDatabase(strings.Join(c.Assignments, " ")+" "+rest) {
+				return Verdict{}
+			}
+			return Verdict{"ask", "it " + rule.reason}
+		}
+	}
+	return Verdict{}
+}
+
+func checkScripts(program string, args []string, rest string) Verdict {
+	switch program {
+	case "npm", "pnpm", "yarn", "bun", "make", "just", "task", "mvn", "gradle", "gradlew", "mvnw":
+	default:
+		return checkDeployScript(program, rest)
+	}
+	var names []string
+	skip := ""
+	for _, a := range args {
+		if skip == "value" || (skip == "number" && regexp.MustCompile(`^\d+$`).MatchString(a)) {
+			skip = ""
+			continue
+		}
+		skip = ""
+		if scriptValues[a] {
+			skip = "value"
+		} else if a == "-j" || a == "--jobs" {
+			skip = "number"
+		}
+		if !strings.HasPrefix(a, "-") {
+			names = append(names, a)
+		}
+	}
+	if len(names) > 0 && names[0] == "workspace" && len(names) > 1 {
+		names = names[2:]
+	}
+	if len(names) > 0 && (names[0] == "run" || names[0] == "run-script") {
+		names = names[1:]
+	}
+	if len(names) == 0 {
+		return Verdict{}
+	}
+	if program == "make" || program == "just" || program == "task" {
+		for _, target := range names[1:] {
+			if deploys(target, false) {
+				return Verdict{"ask", "`" + target + "` looks like a deployment target"}
+			}
+		}
+	}
+	script := names[0]
+	if script == "publish" && dryRun.MatchString(rest) {
+		return Verdict{}
+	}
+	if dbErase.MatchString(script) {
+		return Verdict{"ask", "`" + script + "` looks like it erases a database"}
+	}
+	if deploys(script, false) || (shell.Production(script) && !regexp.MustCompile(`(?i)build|start|preview`).MatchString(script)) {
+		return Verdict{"ask", "`" + script + "` looks like a deployment or production script"}
+	}
+	return Verdict{}
+}
+
+// deploys reports whether a script name (or, with file, a file name) means deploy, release,
+// publish or ship. Names such as release-notes or deploy_test do not count, and in script names
+// the word must end at a separator, so "deployment" is not a deploy script but "deploy:prod" is.
+func deploys(name string, file bool) bool {
+	for _, m := range deployWord.FindAllStringSubmatchIndex(name, -1) {
+		sep, word := name[m[4]:m[5]], strings.ToLower(name[m[6]:m[7]])
+		if notDeploy[word] {
+			continue
+		}
+		if file || (sep == "" && word == "") || strings.ContainsAny(sep, ":_-") && sep != "" {
+			return true
+		}
+	}
+	return false
+}
+
+var scriptFile = regexp.MustCompile(`(^|/)((deploy|release|publish)[\w.-]*)\.(sh|py|js|ts|mjs)\b`)
+
+func checkDeployScript(program, rest string) Verdict {
+	candidates := []string{}
+	if m := scriptFile.FindStringSubmatch(program); m != nil && filepath.Base(program) == program {
+		candidates = append(candidates, m[2])
+	}
+	if shell.Shells[program] || interpreter[program] || program == "bun" {
+		for _, m := range scriptFile.FindAllStringSubmatch(rest, -1) {
+			candidates = append(candidates, m[2])
+		}
+	}
+	for _, name := range candidates {
+		if deploys(name, true) {
+			return Verdict{"ask", "it runs a deployment script"}
+		}
+	}
+	return Verdict{}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func checkRm(args []string) Verdict {
+	flags := ""
+	var targets []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			flags += strings.TrimLeft(a, "-")
+		} else {
+			targets = append(targets, a)
+		}
+	}
+	if !regexp.MustCompile(`[rR]|recursive`).MatchString(flags) {
+		return Verdict{}
+	}
+	for _, t := range targets {
+		if systemDirs.MatchString(t) {
+			return Verdict{"deny", "it deletes a system or home folder (" + t + ")"}
+		}
+		if m := homeFolder.FindStringSubmatch(t); m != nil {
+			if personal[m[2]] {
+				return Verdict{"deny", "it deletes a whole folder in your home (" + t + ")"}
+			}
+			return Verdict{"ask", "it deletes a whole folder in your home (" + t + ")"}
+		}
+		clean := strings.TrimRight(t, "/")
+		if clean == "." || clean == ".." || clean == "*" || clean == "./*" || clean == "../*" || clean == ".git" || strings.HasSuffix(clean, "/.git") {
+			return Verdict{"ask", "it deletes the whole project or its Git history (" + t + ")"}
+		}
+	}
+	return Verdict{}
+}
+
+func checkGit(args []string, cwd string) Verdict {
+	args = append([]string(nil), args...)
+	var config []string
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		flag := args[0]
+		args = args[1:]
+		if (flag == "-C" || flag == "-c" || flag == "--git-dir" || flag == "--work-tree") && len(args) > 0 {
+			value := args[0]
+			args = args[1:]
+			config = append(config, value)
+			if flag == "-C" {
+				cwd = filepath.Join(cwd, value)
+			}
+		}
+	}
+	for _, c := range config {
+		if regexp.MustCompile(`(?i)sslverify=(false|0)`).MatchString(c) {
+			return Verdict{"ask", "it turns off TLS certificate checks"}
+		}
+	}
+	if len(args) == 0 {
+		return Verdict{}
+	}
+	action, rest := args[0], args[1:]
+	line := strings.Join(rest, " ")
+	switch action {
+	case "push":
+		plain := nonFlags(rest)
+		var branches []string
+		if len(plain) > 1 {
+			for _, ref := range plain[1:] {
+				parts := strings.Split(ref, ":")
+				branches = append(branches, strings.TrimPrefix(strings.TrimLeft(parts[len(parts)-1], "+"), "refs/heads/"))
+			}
+		}
+		if len(branches) == 0 || (len(branches) == 1 && branches[0] == "HEAD") {
+			branches = []string{currentBranch(cwd)}
+		}
+		for i, b := range branches {
+			if strings.Contains(b, shell.Runtime) || strings.Contains(b, "$") {
+				here := currentBranch(cwd)
+				if here == "" {
+					return Verdict{"ask", "it pushes to a branch that is only known when it runs"}
+				}
+				branches[i] = here
+			}
+		}
+		target := ""
+		for _, b := range branches {
+			if protected.MatchString(b) {
+				target = b
+				break
+			}
+		}
+		forced := regexp.MustCompile(`(^| )(--force(-with-lease|-if-includes)?(=\S+)?|-\w*f\w*)( |$)`).MatchString(line)
+		deletes := regexp.MustCompile(`(^| )(--delete|-d|--mirror|--prune)( |$)`).MatchString(line)
+		for _, p := range plain[min(1, len(plain)):] {
+			forced = forced || strings.HasPrefix(p, "+")
+			deletes = deletes || strings.HasPrefix(p, ":")
+		}
+		switch {
+		case target != "" && (forced || deletes):
+			return Verdict{"deny", "it rewrites or deletes the protected branch `" + target + "`"}
+		case target != "":
+			return Verdict{"ask", "it pushes straight to the protected branch `" + target + "`"}
+		case forced || deletes:
+			return Verdict{"ask", "it rewrites or deletes a remote branch"}
+		case contains(rest, "--no-verify"):
+			return Verdict{"ask", "it skips the repository's Git hooks"}
+		}
+	case "commit":
+		for _, a := range rest {
+			if a == "--no-verify" || regexp.MustCompile(`^-[a-z]*n[a-z]*$`).MatchString(a) {
+				return Verdict{"ask", "it skips the repository's Git hooks"}
+			}
+		}
+	case "reset":
+		if contains(rest, "--hard") {
+			return Verdict{"ask", "it throws away uncommitted work"}
+		}
+	case "checkout":
+		if len(rest) > 0 && rest[len(rest)-1] == "." {
+			return Verdict{"ask", "it throws away uncommitted work"}
+		}
+	case "restore":
+		if contains(rest, ".") && !contains(rest, "--staged") {
+			return Verdict{"ask", "it throws away uncommitted work"}
+		}
+	case "stash":
+		if len(rest) > 0 && (rest[0] == "drop" || rest[0] == "clear") {
+			return Verdict{"ask", "it throws away uncommitted work"}
+		}
+	case "branch":
+		if contains(rest, "-D") || (contains(rest, "--delete") && contains(rest, "--force")) {
+			return Verdict{"ask", "it deletes a branch that may not be merged"}
+		}
+	case "clean":
+		if regexp.MustCompile(`(^| )-\w*f`).MatchString(line) && !regexp.MustCompile(`(^| )(-\w*n\w*|--dry-run)( |$)`).MatchString(line) {
+			return Verdict{"ask", "it deletes untracked files"}
+		}
+	case "filter-branch", "filter-repo":
+		return Verdict{"ask", "it rewrites Git history"}
+	case "reflog":
+		if len(rest) > 0 && rest[0] == "expire" {
+			return Verdict{"ask", "it rewrites Git history"}
+		}
+	}
+	return Verdict{}
+}
+
+func currentBranch(cwd string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if cwd == "" {
+		cwd = "."
+	}
+	out, err := exec.CommandContext(ctx, "git", "-C", cwd, "symbolic-ref", "--short", "-q", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func isSecretFile(arg string) bool {
+	arg = strings.SplitN(arg, ";", 2)[0]
+	return secretFile.MatchString(arg) && !exampleEnv.MatchString(arg)
+}
+
+func checkUpload(program string, args []string, rest string) Verdict {
+	sends := program == "scp" || program == "rsync" || program == "nc" || program == "ftp" ||
+		regexp.MustCompile(`(^| )(-d|--data\S*|-F|--form|-T|--upload-file|--post-file\S*|--body-file\S*)`).MatchString(rest)
+	remote := !(program == "scp" || program == "rsync") || regexp.MustCompile(`\S+:`).MatchString(rest)
+	if sends && remote {
+		for _, a := range args {
+			if isSecretFile(a) {
+				return Verdict{"deny", "it sends a secrets file over the network"}
+			}
+		}
+	}
+	if secrets.Contains(rest) {
+		return Verdict{"ask", "it has a real credential on the command line"}
+	}
+	if program == "curl" && regexp.MustCompile(`(^| )(-\w*k\w*|--insecure)( |$)`).MatchString(rest) &&
+		!regexp.MustCompile(`https?://(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.(localhost|test))`).MatchString(rest) {
+		return Verdict{"ask", "it turns off TLS certificate checks"}
+	}
+	return Verdict{}
+}
+
+func remoteDatabase(text string) bool {
+	var hosts []string
+	for _, m := range urlHost.FindAllStringSubmatch(text, -1) {
+		hosts = append(hosts, m[1])
+	}
+	for _, m := range hostFlag.FindAllStringSubmatch(text, -1) {
+		hosts = append(hosts, m[1])
+	}
+	for _, h := range hosts {
+		if !localHosts[h] {
+			return true
+		}
+	}
+	return false
+}
+
+func checkSQL(sql, command string) Verdict {
+	sql = quotedValue.ReplaceAllString(sql, "$1 ''") // values are not statements
+	if destructive.MatchString(sql) {
+		return Verdict{"ask", "it destroys database objects or data"}
+	}
+	for _, statement := range strings.Split(sql, ";") {
+		if unbounded.MatchString(statement) && !whereWord.MatchString(statement) {
+			return Verdict{"ask", "it changes every row of a table (no WHERE)"}
+		}
+	}
+	if remoteDatabase(command) && mutating.MatchString(sql) {
+		return Verdict{"ask", "it changes data on a remote database"}
+	}
+	return Verdict{}
+}
+
+func sqlFiles(args []string, cwd string) string {
+	var text strings.Builder
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "-f", "--file", "-i", "--input-file":
+			path := args[i+1]
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(cwd, path)
+			}
+			if info, err := os.Stat(path); err == nil && info.Size() < 1_000_000 {
+				data, _ := os.ReadFile(path)
+				text.WriteString("\n" + regexp.MustCompile(`--[^\n]*`).ReplaceAllString(string(data), ""))
+			}
+		}
+	}
+	return text.String()
+}
+
+// innerCommand is the command line that ssh, docker exec or kubectl exec runs somewhere else.
+func innerCommand(program string, args []string) string {
+	switch program {
+	case "ssh":
+		skip := false
+		for i, a := range args {
+			switch {
+			case skip:
+				skip = false
+			case regexp.MustCompile(`^-[bcDEeFIiJLlmOopQRSWw]$`).MatchString(a):
+				skip = true
+			case !strings.HasPrefix(a, "-"):
+				return strings.Join(args[i+1:], " ")
+			}
+		}
+	case "docker", "podman", "kubectl":
+		at := -1
+		for i, a := range args[:min(4, len(args))] {
+			if a == "exec" {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			return ""
+		}
+		rest := args[at+1:]
+		if i := indexOf(rest, "--"); i >= 0 {
+			rest = rest[i+1:]
+		} else {
+			for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
+				if regexp.MustCompile(`^-(e|u|w|-env|-user|-workdir)$`).MatchString(rest[0]) {
+					rest = rest[min(2, len(rest)):]
+				} else {
+					rest = rest[1:]
+				}
+			}
+			if len(rest) > 0 {
+				rest = rest[1:]
+			}
+		}
+		if len(rest) > 0 && shell.Shells[filepath.Base(rest[0])] {
+			if i := indexOf(rest, "-c"); i >= 0 && i+1 < len(rest) {
+				return rest[i+1]
+			}
+		}
+		quoted := make([]string, len(rest))
+		for i, a := range rest {
+			if strings.ContainsAny(a, " \t'\"") {
+				quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+			} else {
+				quoted[i] = a
+			}
+		}
+		return strings.Join(quoted, " ")
+	}
+	return ""
+}
+
+func indexOf(list []string, s string) int {
+	for i, x := range list {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}
+
+// Write checks a Write, Edit or NotebookEdit call.
+func Write(path, content string) Verdict {
+	path = strings.ReplaceAll(path, `\`, "/")
+	name := filepath.Base(path)
+	if regexp.MustCompile(`^\.env\.(prod|production|live)[\w.-]*$`).MatchString(name) || regexp.MustCompile(`(^|/)(id_(rsa|ed25519|ecdsa)|[\w.-]+\.(pem|p12|pfx|key))$`).MatchString(path) {
+		return Verdict{"ask", "`" + name + "` holds production settings or a private key"}
+	}
+	if !strings.HasPrefix(name, ".env") && secrets.Contains(content) {
+		return Verdict{"deny", "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
+	}
+	return Verdict{}
+}

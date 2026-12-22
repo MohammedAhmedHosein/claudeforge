@@ -37,3 +37,7 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 ## Phase 8: token optimization
 - ClaudeForge's own context cost was measured (about 1,711 tokens per session) and is reported next to the savings; one shortened test run outweighs it.
 - Commands are not rewritten automatically (as RTK does), because rewritten commands would stop matching the user's permission rules; `claudeforge run` is recommended instead.
+
+## Phase 9: security and quality gates
+- The guard and gate are ports of a prototype that had already been through an independent review; every fix from that review has a regression test here.
+- The user asked to publish the project to their GitHub account and show it on their profile once the build is done.

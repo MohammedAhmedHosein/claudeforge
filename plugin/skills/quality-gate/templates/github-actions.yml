@@ -1,0 +1,87 @@
+# Template: replace every <...> with the project's own command (see `claudeforge gate detect`).
+# Production needs a "production" environment with required reviewers in the repository settings.
+name: quality-gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: # delete when integration tests need no database
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4 # pin to a full commit SHA
+      - run: <install dependencies from the lockfile>
+      - run: <build>
+      - run: <type check>
+      - run: <lint>
+      - run: <unit tests>
+      - run: <integration tests>
+        env: { DATABASE_URL: "postgres://postgres:ci@localhost:5432/ci" }
+      - name: Migrations apply to an empty database, twice
+        run: |
+          <run migrations>
+          <run migrations>
+        env: { DATABASE_URL: "postgres://postgres:ci@localhost:5432/ci" }
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4 # pin to a full commit SHA
+        with: { fetch-depth: 0 }
+      - run: <secret scan, for example gitleaks>
+      - run: <dependency scan, failing on high severity>
+      - run: <static analysis, for example semgrep>
+
+  package:
+    if: github.ref == 'refs/heads/main'
+    needs: [verify, security]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # pin to a full commit SHA
+      - run: <build the artifact once, tagged with ${{ github.sha }}>
+
+  deploy-qa:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: qa
+    steps:
+      - run: <deploy ${{ github.sha }} to QA>
+      - run: <smoke test QA>
+
+  deploy-uat:
+    needs: deploy-qa
+    runs-on: ubuntu-latest
+    environment: uat
+    steps:
+      - run: <deploy ${{ github.sha }} to UAT>
+      - run: <acceptance tests on UAT>
+
+  deploy-production:
+    needs: deploy-uat
+    runs-on: ubuntu-latest
+    environment: production # waits for the required reviewers
+    concurrency: production
+    steps:
+      - run: <deploy the same ${{ github.sha }}, gradually where supported>
+      - name: Smoke test
+        run: <check health and one critical path>
+      - name: Roll back
+        if: failure()
+        run: <redeploy the previous version and alert the team>

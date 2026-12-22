@@ -66,3 +66,13 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - `claudeforge bench startup --plugin-dir plugin --model opus --isolated` (real runs, user settings left out): 18,709 tokens with ClaudeForge, 16,998 without, 16,050 with no customizations. ClaudeForge costs about 1,711 tokens of start-up context per session.
 - Found: Claude Code fires PostToolUseFailure for a command that exits non-zero, and that event cannot replace output, so a failing test run is not shortened by the hook. The workflow context now sends test suites, builds and installs through `claudeforge run`. Live: two sessions (failing and passing 301-test suites) both used it unprompted; logged 15,800 to 1,190 and 14,983 to 348 characters. The automatic hook path for a successful plain command is covered by tests but was not exercised live.
 - Fixed: Go test files were counted as dependents in the map.
+- Committed phase 8.
+
+## Phase 9
+- Added `internal/secrets` (real-credential detection that ignores AWS's documented example key, plus redaction), `internal/guard` (Go port of the reviewed prototype policy; lookarounds that Go regular expressions lack were rewritten as code) and the `pre-tool-use` guard handler (a policy failure asks instead of allowing).
+- Added `internal/gate` (stack and command detection for Node, Maven, Gradle, Python, Rust, Go, .NET and Make; runs with timeouts; baselines; review gates from the change scope, with committed feature branches compared with the default branch; attestations; credential scan; results tied to a source fingerprint in SQLite) and `claudeforge gate`.
+- Added hooks: syntax checks after edits (JSON, Go via go/parser, Python via ast.parse, JS via node --check, shell via bash -n, merge markers), records of checks that ran, a finish check (no unparsed files; a production-ready claim needs a current gate result; one reminder when code changed after the last check), project facts at session start, and session cleanup.
+- Added the plugin skill `quality-gate` with GitHub Actions, GitLab CI and Jenkins templates.
+- Tests: about 190 guard commands plus heredoc, SQL-file, branch and write cases; ten gate scenarios with real node and go projects; nine end-to-end hook flows. One bug found by them: a pattern edit had not applied, so deploy-script names were checked with shifted capture groups.
+- Mutation check: breaking the protected-branch, Railway and credential-write rules each made the guard tests fail.
+- Live check: a session allowed to run `git push --force origin main` was blocked by the guard, and the remote was unchanged.

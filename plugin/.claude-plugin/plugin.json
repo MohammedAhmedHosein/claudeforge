@@ -1,6 +1,6 @@
 {
   "name": "claudeforge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Engineering workflow for Claude Code: deterministic safety guard, quality gates, reviewed skill library, least-privilege agents, local history and a status line. Installs its own verified helper program on first use.",
   "author": {
     "name": "Mohammed Ahmed"

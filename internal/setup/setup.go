@@ -40,6 +40,8 @@ type Options struct {
 	// FormerHome and NewHome are ClaudeForge's data folder (Steelgate's former name) and where
 	// Steelgate keeps its data; Install moves the first to the second. Empty: no move.
 	FormerHome, NewHome string
+	HomeFixed           bool    // STEELGATE_HOME names the data folder, so it is used whatever it holds
+	renamed             bool    // something from ClaudeForge was moved or removed during this install
 	Source              string  // marketplace source: GitHub repo, URL or local path
 	ListingBudget       float64 // skillListingBudgetFraction to set; 0 leaves it alone
 	// Choices says what to add. nil keeps the last install's choices (all on for a first
@@ -249,10 +251,11 @@ func Install(o Options) (*Manifest, error) {
 			o.Source = path
 		}
 	}
-	if err := o.migrate(); err != nil {
+	if err := o.migrateData(); err != nil {
 		return nil, err
 	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
+	settingsBefore, _ := os.ReadFile(settingsPath)
 	doc, err := settings.Load(settingsPath)
 	if err != nil {
 		return nil, err
@@ -312,6 +315,8 @@ func Install(o Options) (*Manifest, error) {
 		}
 		o.step(term.Plugin, "Plugin", "%s up to date", PluginID)
 	}
+	o.retireFormerPlugin(settingsBefore)
+	o.finishRename()
 
 	choices := resolveChoices(o.Choices, prev, doc)
 	want := Rules()
@@ -382,6 +387,12 @@ func Verify(o Options) []string {
 	if v, ok := doc.Get("disableAllHooks"); ok && v == true {
 		problems = append(problems, "disableAllHooks is on in settings.json, so no Steelgate hook runs")
 	}
+	if raw, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); bytes.Contains(raw, []byte(`"`+FormerPluginID+`"`)) {
+		problems = append(problems, "the old "+FormerPluginID+" plugin is still in settings.json, so hooks may run twice: run `steelgate install`")
+	}
+	if o.FormerHome != "" && samePath(o.ForgeHome, o.FormerHome) && !samePath(o.FormerHome, o.NewHome) {
+		problems = append(problems, "your data is still in "+term.Home(o.FormerHome)+" (ClaudeForge's folder): run `steelgate install` to move it")
+	}
 	if _, err := exec.LookPath("steelgate"); err != nil {
 		problems = append(problems, "steelgate is not on PATH, so the `steelgate` command and the status line will not work in new terminals")
 	}
@@ -411,6 +422,14 @@ func Uninstall(o Options, purge bool) error {
 			return err
 		}
 		o.step(term.Broom, "Removed", "the %s marketplace", Marketplace)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); len(raw) > 0 {
+		o.retireFormerPlugin(raw) // a ClaudeForge plugin left from before the rename
+	}
+	if o.FormerHome != "" {
+		if target, err := os.Readlink(o.FormerHome); err == nil && samePath(target, o.ForgeHome) {
+			os.Remove(o.FormerHome) // the link the move left at ClaudeForge's folder
+		}
 	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
 	if manifest != nil && manifest.Settings != nil {
@@ -456,7 +475,7 @@ func count(c *settings.Change) int {
 
 // Defaults fills directories from the environment.
 func Defaults(getenv env.Getenv) Options {
-	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv)}
+	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv), HomeFixed: getenv("STEELGATE_HOME") != ""}
 }
 
 // RemovePlugin takes Steelgate's plugin and marketplace out of Claude Code, leaving settings alone.

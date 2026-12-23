@@ -1,5 +1,7 @@
 # Benchmarks
 
+> Measured before the rename, when Steelgate was called ClaudeForge (0.2.x); the code paths measured are unchanged.
+
 Numbers from development runs on an Apple silicon Mac with Claude Code 2.1.353. Reproduce them with the commands shown.
 
 ## Start-up context

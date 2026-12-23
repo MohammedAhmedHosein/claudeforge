@@ -19,7 +19,7 @@ func main() {
 // ClaudeForge, so the old environment variables still count, and running it as `claudeforge` works
 // with a one-line notice (never for hooks or the status line, whose output Claude Code reads).
 func formerName(args []string) {
-	for _, name := range []string{"HOME", "STYLE"} {
+	for _, name := range []string{"HOME", "STYLE", "MARKETPLACE", "API_URL", "BASE_URL"} {
 		if os.Getenv("STEELGATE_"+name) == "" && os.Getenv("CLAUDEFORGE_"+name) != "" {
 			os.Setenv("STEELGATE_"+name, os.Getenv("CLAUDEFORGE_"+name))
 		}

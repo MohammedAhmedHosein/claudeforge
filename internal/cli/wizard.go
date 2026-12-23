@@ -108,6 +108,7 @@ func applyChoices(stdio IO, report env.Report, source string, c tui.Choices, w i
 			fmt.Fprintf(w, "warning: the catalog could not be set up (%v); run `steelgate catalog update --apply` later\n", err)
 		}
 	}
+	o.ForgeHome = env.ForgeHome(stdio.Getenv) // the install may have moved ClaudeForge's folder
 	for _, problem := range setup.Verify(o) {
 		fmt.Fprintln(w, "warning: "+problem)
 	}

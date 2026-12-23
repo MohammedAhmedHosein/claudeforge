@@ -1,9 +1,11 @@
 package setup
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -23,56 +25,82 @@ const (
 // left alone.
 var formerPrograms = []string{"claudeforge", "claudeforge.exe", "claudeforge.previous", "claudeforge.exe.previous"}
 
-// migrate moves an install made under the former name, ClaudeForge, before the normal install
-// runs: it backs up, removes the old plugin and marketplace from Claude Code (so their hooks stop
-// before the data moves), moves the data folder and gives the program its new name. Each step
-// looks first, so running it again changes nothing.
-func (o *Options) migrate() error {
+// migrateData moves the data folder of an install made under the former name, ClaudeForge, before
+// the normal install runs (after a backup). Removing the old plugin waits until Steelgate's is in
+// place (retireFormerPlugin), so a failed install never leaves the user without a guard.
+func (o *Options) migrateData() error {
 	if o.FormerHome == "" || o.NewHome == "" || samePath(o.FormerHome, o.NewHome) {
 		return nil
 	}
-	// A real folder holding ClaudeForge's data, not the link an earlier move left; without it there
-	// is nothing to move, and Claude Code is not asked about the old plugin (that takes a few seconds).
+	// A real folder holding ClaudeForge's data, not the link an earlier move left.
 	info, err := os.Lstat(o.FormerHome)
-	formerData := err == nil && info.IsDir() && (regularFile(filepath.Join(o.FormerHome, "forge.db")) || regularFile(filepath.Join(o.FormerHome, "manifest.json")))
-	if !formerData {
-		o.renameSelf()
+	if err != nil || !info.IsDir() || !(regularFile(filepath.Join(o.FormerHome, "forge.db")) || regularFile(filepath.Join(o.FormerHome, "manifest.json"))) {
 		return nil
 	}
-	formerPlugin, formerMarketplace := o.formerPluginState()
+	o.renamed = true
 	o.step(term.Sparkle, "Renamed", "ClaudeForge is now Steelgate: moving your install over")
+	if holdsData(o.NewHome) {
+		// Both folders hold data: Steelgate keeps using its own (as env.ForgeHome does), nothing moves.
+		o.step(term.Warn, "Data", "%s and %s both hold data: Steelgate uses %s and leaves %s as it is", term.Home(o.FormerHome), term.Home(o.NewHome), term.Home(o.NewHome), term.Home(o.FormerHome))
+		o.ForgeHome = o.NewHome
+		return nil
+	}
 	saved, err := backup.Create(filepath.Join(o.FormerHome, "backups"), "before-rename", backup.Defaults(o.ClaudeDir, o.FormerHome))
 	if err != nil {
 		return fmt.Errorf("backup failed, nothing was changed: %v", err)
 	}
 	o.step(term.Backup, "Backed up", "your Claude Code settings to %s", term.Home(saved.Path))
-	if formerPlugin {
+	if err := moveHome(o.FormerHome, o.NewHome); err != nil {
+		// Install where Steelgate reads from (env.ForgeHome): the old folder until the move works,
+		// unless STEELGATE_HOME names the new one. The next install tries again.
+		o.step(term.Warn, "Data", "left in %s for now: %v", term.Home(o.FormerHome), err)
+		o.ForgeHome = o.FormerHome
+		if o.HomeFixed {
+			o.ForgeHome = o.NewHome
+		}
+		return nil
+	}
+	o.step(term.Folder, "Moved", "%s to %s", term.Home(o.FormerHome), term.Home(o.NewHome))
+	o.ForgeHome = o.NewHome
+	return nil
+}
+
+// retireFormerPlugin removes ClaudeForge's plugin and marketplace once Steelgate's plugin is in
+// place, so their hooks do not run twice. Claude Code is asked only when the settings read before
+// the install still name them (or data was just moved); that also covers installs with
+// CLAUDEFORGE_HOME, re-upgrades and an earlier removal that failed.
+func (o *Options) retireFormerPlugin(settingsBefore []byte) {
+	if !o.renamed && !bytes.Contains(settingsBefore, []byte(`"`+FormerPluginID+`"`)) && !bytes.Contains(settingsBefore, []byte(`"`+FormerMarketplace+`"`)) {
+		return
+	}
+	plugin, marketplace := o.formerPluginState()
+	if plugin {
+		o.renamed = true
 		if _, err := o.claude("plugin", "uninstall", FormerPluginID, "--scope", "user", "--json"); err != nil {
 			o.step(term.Warn, "Old plugin", "could not remove %s (%v): run `claude plugin uninstall %s`", FormerPluginID, err, FormerPluginID)
 		} else {
 			o.step(term.Broom, "Removed", "the old %s plugin", FormerPluginID)
 		}
 	}
-	if formerMarketplace {
+	if marketplace {
+		o.renamed = true
 		if _, err := o.claude("plugin", "marketplace", "remove", FormerMarketplace); err != nil {
 			o.step(term.Warn, "Old plugin", "could not remove the %s marketplace (%v): run `claude plugin marketplace remove %s`", FormerMarketplace, err, FormerMarketplace)
 		} else {
 			o.step(term.Broom, "Removed", "the old %s marketplace", FormerMarketplace)
 		}
 	}
-	if err := moveHome(o.FormerHome, o.NewHome); err != nil {
-		// Steelgate keeps reading the old folder (env.ForgeHome falls back to it); the next
-		// install tries the move again.
-		o.step(term.Warn, "Data", "left in %s for now: %v", term.Home(o.FormerHome), err)
-		o.ForgeHome = o.FormerHome
-	} else {
-		o.step(term.Folder, "Moved", "%s to %s", term.Home(o.FormerHome), term.Home(o.NewHome))
-		o.ForgeHome = o.NewHome
-	}
+}
+
+// finishRename gives the commands their names and, when something moved, keeps already-open sessions
+// working until they restart.
+func (o *Options) finishRename() {
 	o.renameSelf()
-	o.bridgeOldLauncher()
-	o.step(term.Warn, "Restart", "open Claude Code sessions still run the old plugin: restart them to use Steelgate's")
-	return nil
+	o.aliasOldCommand()
+	if o.renamed {
+		o.bridgeOldLauncher()
+		o.step(term.Warn, "Restart", "open Claude Code sessions still run the old plugin: restart them to use Steelgate's")
+	}
 }
 
 // bridgeOldLauncher leaves a `claudeforge` program where ClaudeForge's plugin launcher looks
@@ -103,6 +131,20 @@ func (o *Options) bridgeOldLauncher() {
 		return
 	}
 	os.Symlink(self, target)
+}
+
+// holdsData reports a folder with anything besides bin/, the helper the new plugin downloads.
+func holdsData(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name() != "bin" {
+			return true
+		}
+	}
+	return false
 }
 
 // formerPluginState reports whether Claude Code still has ClaudeForge's plugin and marketplace.
@@ -216,6 +258,53 @@ func (o *Options) renameSelf() {
 		}
 	}
 	o.step(term.Link, "Command", "use `steelgate` from now on (claudeforge keeps working until 0.5.0)")
+}
+
+// aliasOldCommand makes `claudeforge` on PATH another name for this program when it is still the old
+// ClaudeForge 0.x (as upgrading with the installer leaves it), so it cannot re-add the old plugin or
+// rewrite Steelgate's records. The old program is kept as claudeforge.previous. On Windows, where
+// the alias is a copy, a copy from an older Steelgate is refreshed.
+func (o *Options) aliasOldCommand() {
+	old, err := exec.LookPath("claudeforge")
+	if err != nil || !regularFile(old) {
+		return // none, or already a link
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	if real, err := filepath.EvalSymlinks(self); err == nil {
+		self = real
+	}
+	if samePath(old, self) {
+		return
+	}
+	out, _ := exec.Command(old, "--version").Output()
+	mine, _ := exec.Command(self, "--version").Output()
+	version := strings.TrimSpace(string(out))
+	stale := strings.HasPrefix(version, "claudeforge 0.") || (runtime.GOOS == "windows" && strings.HasPrefix(version, "steelgate ") && version != strings.TrimSpace(string(mine)))
+	if !stale {
+		return
+	}
+	if strings.HasPrefix(version, "claudeforge ") && !regularFile(old+".previous") {
+		if err := os.Rename(old, old+".previous"); err != nil {
+			o.step(term.Warn, "Command", "the old claudeforge at %s is still ClaudeForge 0.x: remove it or run `steelgate install` again (%v)", term.Home(old), err)
+			return
+		}
+	} else if err := os.Remove(old); err != nil {
+		o.step(term.Warn, "Command", "could not replace %s: %v", term.Home(old), err)
+		return
+	}
+	if runtime.GOOS == "windows" {
+		err = copyNew(self, old)
+	} else {
+		err = os.Symlink(self, old)
+	}
+	if err != nil {
+		o.step(term.Warn, "Command", "could not make %s another name for steelgate: %v", term.Home(old), err)
+		return
+	}
+	o.step(term.Link, "Command", "%s now runs Steelgate (the old name works until 0.5.0)", term.Home(old))
 }
 
 // copyNew copies a program to a path that must not exist yet (no following links, no overwriting).

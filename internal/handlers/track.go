@@ -22,7 +22,7 @@ import (
 var validation = regexp.MustCompile(`\b(vitest|jest|mocha|pytest|unittest|rspec|phpunit|playwright test|cypress run|tsc|eslint|oxlint|biome (check|lint|ci)|ruff( check)?|mypy|pyright|` +
 	`(npm|pnpm|yarn|bun)( run)? [\w:-]*(test|lint|build|check|typecheck|types)[\w:-]*|(npm|pnpm|yarn|bun) test|mvnw? .*\b(test|verify|compile|package)|` +
 	`gradlew? .*\b(test|check|build|classes)|cargo (test|check|build|clippy)|go (test|vet|build)|dotnet (test|build)|make (test|lint|check|build)|` +
-	`node --(check|test)|steelgate (gate run|run))\b`)
+	`node --(check|test)|(steelgate|claudeforge) (gate run|run))\b`)
 
 func init() {
 	hook.Register("post-tool-use", hook.Handler{Name: "track", Order: 10, Run: track})

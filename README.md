@@ -93,7 +93,7 @@ It installs Steelgate, backs up your settings, swaps the old `claudeforge@claude
 
 - **Installed only the plugin?** Run `claude plugin uninstall claudeforge@claudeforge` and `claude plugin marketplace remove claudeforge`, then install Steelgate as above.
 - **Have `cosign` installed?** ClaudeForge 0.2.x checks release signatures against the old repository name, so `claudeforge update` stops there: use the one-line installer above instead.
-- **Want to go back?** Fixing forward with `steelgate update` is safer. To return to ClaudeForge 0.2.x anyway, run `steelgate rollback --across-rename`: it also removes Steelgate's plugin (0.2.x cannot keep its reviewer agents read-only), so the guard is off until you install again. Your data stays readable by 0.2.x.
+- **Want to go back?** Fixing forward with `steelgate update` is safer. To return to ClaudeForge 0.2.x anyway, run `steelgate rollback --across-rename`: it also removes Steelgate's plugin (0.2.x cannot keep its reviewer agents read-only), so the guard is off until you install again. On macOS and Linux your data stays readable by 0.2.x through the link left at `~/.claudeforge`.
 
 ## 🧭 Everyday commands
 

@@ -108,3 +108,24 @@ func TestReleasesBeforeTheRenameKeepTheirNames(t *testing.T) {
 		t.Error("Windows archives before the rename keep their name")
 	}
 }
+
+func TestExtractFindsTheProgramInABridgeArchive(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "claudeforge_0.3.0_darwin_arm64.tar.gz")
+	f, _ := os.Create(archive)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	body := []byte("#!/bin/sh\necho bridge\n")
+	tw.WriteHeader(&tar.Header{Name: "claudeforge", Mode: 0o755, Size: int64(len(body))})
+	tw.Write(body)
+	tw.Close()
+	gz.Close()
+	f.Close()
+	got, err := Extract(archive, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(got); string(data) != string(body) {
+		t.Fatalf("extracted %q", data)
+	}
+}

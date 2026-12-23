@@ -40,7 +40,7 @@ func formerInstall(t *testing.T) (o Options, log string) {
 
 func TestMigrateMovesAFormerInstall(t *testing.T) {
 	o, log := formerInstall(t)
-	if err := o.migrate(); err != nil {
+	if err := migrateAll(&o); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(o.NewHome, "forge.db")); err != nil || string(data) != "data" {
@@ -77,7 +77,8 @@ func TestMigrateMovesAFormerInstall(t *testing.T) {
 	os.Remove(log)
 	again := o
 	again.ForgeHome = o.NewHome
-	if err := again.migrate(); err != nil {
+	again.renamed = false // a new install starts fresh
+	if err := migrateAll(&again); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(log); err == nil {
@@ -89,7 +90,7 @@ func TestMigrateKeepsTheNewPluginsHelper(t *testing.T) {
 	o, _ := formerInstall(t)
 	os.MkdirAll(filepath.Join(o.NewHome, "bin"), 0o700)
 	os.WriteFile(filepath.Join(o.NewHome, "bin", "steelgate"), []byte("new helper"), 0o700)
-	if err := o.migrate(); err != nil {
+	if err := migrateAll(&o); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(o.NewHome, "bin", "steelgate")); err != nil || string(data) != "new helper" {
@@ -104,7 +105,7 @@ func TestMigrateLeavesTwoDataFoldersAlone(t *testing.T) {
 	o, _ := formerInstall(t)
 	os.MkdirAll(o.NewHome, 0o700)
 	os.WriteFile(filepath.Join(o.NewHome, "forge.db"), []byte("newer"), 0o600)
-	if err := o.migrate(); err != nil {
+	if err := migrateAll(&o); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(o.NewHome, "forge.db")); string(data) != "newer" {
@@ -113,7 +114,7 @@ func TestMigrateLeavesTwoDataFoldersAlone(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(o.FormerHome, "forge.db")); string(data) != "data" {
 		t.Fatal("the old data must stay where it is when both folders hold data")
 	}
-	if !strings.Contains(o.Out.(*bytes.Buffer).String(), "already holds Steelgate data") {
+	if !strings.Contains(o.Out.(*bytes.Buffer).String(), "both hold data") {
 		t.Errorf("the user must be told why nothing moved:\n%s", o.Out.(*bytes.Buffer).String())
 	}
 }
@@ -121,7 +122,7 @@ func TestMigrateLeavesTwoDataFoldersAlone(t *testing.T) {
 func TestMigrateDoesNothingForANewUser(t *testing.T) {
 	dir := t.TempDir()
 	o := Options{ClaudeDir: filepath.Join(dir, "c"), FormerHome: filepath.Join(dir, ".claudeforge"), NewHome: filepath.Join(dir, ".steelgate"), Claude: filepath.Join(dir, "no-claude"), Out: &bytes.Buffer{}}
-	if err := o.migrate(); err != nil || o.Out.(*bytes.Buffer).Len() != 0 {
+	if err := migrateAll(&o); err != nil || o.Out.(*bytes.Buffer).Len() != 0 {
 		t.Fatalf("nothing to migrate, yet: %v %q", err, o.Out.(*bytes.Buffer).String())
 	}
 }
@@ -132,7 +133,7 @@ func TestMigrateRefusesLinkedFolders(t *testing.T) {
 	os.WriteFile(filepath.Join(elsewhere, "id_ed25519"), []byte("key"), 0o600)
 	os.MkdirAll(o.NewHome, 0o700)
 	os.Symlink(elsewhere, filepath.Join(o.NewHome, "bin"))
-	if err := o.migrate(); err != nil {
+	if err := migrateAll(&o); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "id_ed25519")); err != nil {
@@ -150,7 +151,7 @@ func TestMigrateNeedsClaudeForgeData(t *testing.T) {
 	o, _ := formerInstall(t)
 	os.Remove(filepath.Join(o.FormerHome, "forge.db"))
 	os.Remove(filepath.Join(o.FormerHome, "manifest.json"))
-	if err := o.migrate(); err != nil {
+	if err := migrateAll(&o); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(o.NewHome); err == nil {
@@ -168,5 +169,34 @@ func TestCopyNewNeverWritesThroughALink(t *testing.T) {
 	}
 	if _, err := os.Stat(victim); err == nil {
 		t.Fatal("the copy went through the link")
+	}
+}
+
+// migrateAll runs the rename steps in Install's order, without installing the new plugin.
+func migrateAll(o *Options) error {
+	if err := o.migrateData(); err != nil {
+		return err
+	}
+	before, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json"))
+	o.retireFormerPlugin(before)
+	o.finishRename()
+	return nil
+}
+
+// With CLAUDEFORGE_HOME (or after a rollback and a new upgrade) there is no folder to move, yet the
+// old plugin must still go, or every hook runs twice.
+func TestOldPluginGoesEvenWithoutAFolderToMove(t *testing.T) {
+	o, log := formerInstall(t)
+	o.NewHome = o.FormerHome // CLAUDEFORGE_HOME becomes STEELGATE_HOME
+	os.WriteFile(filepath.Join(o.ClaudeDir, "settings.json"), []byte(`{"enabledPlugins": {"claudeforge@claudeforge": true}}`), 0o600)
+	if err := migrateAll(&o); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(log)
+	if !strings.Contains(string(calls), "plugin uninstall claudeforge@claudeforge") {
+		t.Fatalf("the old plugin must be removed:\n%s", calls)
+	}
+	if _, err := os.Stat(filepath.Join(o.FormerHome, "forge.db")); err != nil {
+		t.Fatal("the data must stay where CLAUDEFORGE_HOME points")
 	}
 }

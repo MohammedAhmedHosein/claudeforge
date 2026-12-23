@@ -12,6 +12,10 @@ func Rules() settings.Desired {
 			"Bash(steelgate catalog search *)", "Bash(steelgate catalog show *)", "Bash(steelgate catalog status)",
 			"Bash(steelgate map)", "Bash(steelgate map *)", "Bash(steelgate gate detect*)", "Bash(steelgate gate report*)",
 			"Bash(steelgate status)", "Read(~/.steelgate/catalog/**)", "Read(~/.steelgate/outputs/**)",
+			// the former name runs the same program until 0.5.0
+			"Bash(claudeforge catalog search *)", "Bash(claudeforge catalog show *)", "Bash(claudeforge catalog status)",
+			"Bash(claudeforge map)", "Bash(claudeforge map *)", "Bash(claudeforge gate detect*)", "Bash(claudeforge gate report*)",
+			"Bash(claudeforge status)",
 		},
 		"ask": {
 			"Bash(railway up*)", "Bash(railway redeploy*)", "Bash(railway down*)", "Bash(terraform apply*)", "Bash(terraform destroy*)",

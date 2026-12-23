@@ -150,6 +150,6 @@ Actual actions taken during development, newest last. Commit ids are filled in a
 - The name ClaudeForge was already used by another Claude Code project (alirezarezvani/ClaudeForge); the owner chose Steelgate after checking GitHub, npm, PyPI, Homebrew and a web search.
 - Mechanical rename across code and docs; older CHANGELOG entries and this log keep the old name as history.
 - Migration in `steelgate install`, compatibility until 0.5.0 (old command name, CLAUDEFORGE_HOME/STYLE, old data folder, both agent prefixes in the guard and the read-only reviewer check), `update` naming for releases before v0.3.0, and bridge `claudeforge_*` archives.
-- Verified with a real 0.2.2 install in a scratch home: `claudeforge update` → migrated plugin, settings and data (row counts equal), second install changed nothing, old name works as a hook, rollback to 0.2.2 works.
+- Verified with a real 0.2.2 install in a scratch home: `claudeforge update` → migrated plugin, settings and data (row counts equal), second install changed nothing, old name works as a hook. Rolling back to 0.2.2 worked only with a local plugin source: after the repository rename, 0.2.2 cannot reinstall its plugin from GitHub, so rollback past the rename now needs `--across-rename` and removes Steelgate's plugin.
 - Screenshots regenerated with the new name.
 

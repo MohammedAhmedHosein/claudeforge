@@ -47,6 +47,7 @@ func runInstall(io IO, args []string) int {
 	if _, err := setup.Install(o); err != nil {
 		return Fail(io, "install stopped: %v", err)
 	}
+	o.ForgeHome = env.ForgeHome(io.Getenv) // the install may have moved ClaudeForge's folder
 	problems := setup.Verify(o)
 	if len(problems) == 0 {
 		p.Step(term.Doctor, "Health", "all checks passed")

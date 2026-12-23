@@ -116,7 +116,7 @@ func inspect(command, cwd string, depth int) Verdict {
 		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
-		if c.Program == "steelgate" && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
+		if steelgate(c.Program) && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
 			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
 		}
 		if seg.Op == "|" {
@@ -261,12 +261,12 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if program == "export" || program == "declare" || program == "typeset" || program == "setx" {
 		for _, a := range args {
-			if n := strings.ToUpper(a); strings.HasPrefix(n, "STEELGATE_HOME") || strings.HasPrefix(n, "STEELGATE_SKILLS_URL") {
+			if n := strings.ToUpper(a); strings.HasPrefix(n, "STEELGATE_HOME") || strings.HasPrefix(n, "STEELGATE_SKILLS_URL") || strings.HasPrefix(n, "CLAUDEFORGE_HOME") {
 				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
 			}
 		}
 	}
-	if name == "steelgate" {
+	if steelgate(name) {
 		if reason := steelgateAsk(args, c.Assignments); reason != "" {
 			return Verdict{"ask", "it " + reason}
 		}
@@ -723,9 +723,13 @@ func fedByXargs(argv []string) bool {
 		switch strings.TrimSuffix(strings.ToLower(filepath.Base(a)), ".exe") {
 		case "xargs", "parallel":
 			return true
-		case "steelgate":
+		case "steelgate", "claudeforge":
 			return false
 		}
 	}
 	return false
 }
+
+// steelgate reports the Steelgate command under its current or its former name (claudeforge,
+// until 0.5.0): both run the same program.
+func steelgate(program string) bool { return program == "steelgate" || program == "claudeforge" }

@@ -1,0 +1,122 @@
+package setup
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// formerInstall is a ClaudeForge install as 0.2.x left it: data, a manifest, the plugin's helper in
+// bin/, and a fake claude that still lists the old plugin and marketplace and logs what it is asked.
+func formerInstall(t *testing.T) (o Options, log string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake claude is a shell script")
+	}
+	dir := t.TempDir()
+	former := filepath.Join(dir, ".claudeforge")
+	os.MkdirAll(filepath.Join(former, "bin"), 0o700)
+	os.WriteFile(filepath.Join(former, "forge.db"), []byte("data"), 0o600)
+	os.WriteFile(filepath.Join(former, "manifest.json"), []byte(`{"version": "0.2.2"}`), 0o600)
+	for _, f := range []string{"claudeforge", ".plugin-version", "install.log"} {
+		os.WriteFile(filepath.Join(former, "bin", f), []byte("old"), 0o700)
+	}
+	log = filepath.Join(dir, "claude.log")
+	claude := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\n" +
+		"case \"$*\" in\n" +
+		"  'plugin list --json') echo '[{\"id\": \"claudeforge@claudeforge\", \"enabled\": true}]' ;;\n" +
+		"  'plugin marketplace list --json') echo '[{\"name\": \"claudeforge\"}]' ;;\n" +
+		"esac\n"
+	os.WriteFile(claude, []byte(script), 0o755)
+	o = Options{ClaudeDir: filepath.Join(dir, "claude-config"), ForgeHome: former, FormerHome: former, NewHome: filepath.Join(dir, ".steelgate"), Claude: claude, Out: &bytes.Buffer{}}
+	os.MkdirAll(o.ClaudeDir, 0o700)
+	os.WriteFile(filepath.Join(o.ClaudeDir, "settings.json"), []byte(`{"statusLine": {"type": "command", "command": "claudeforge statusline"}}`), 0o600)
+	return o, log
+}
+
+func TestMigrateMovesAFormerInstall(t *testing.T) {
+	o, log := formerInstall(t)
+	if err := o.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(o.NewHome, "forge.db")); err != nil || string(data) != "data" {
+		t.Fatalf("the data did not move: %v", err)
+	}
+	if o.ForgeHome != o.NewHome {
+		t.Errorf("the install would continue in %s", o.ForgeHome)
+	}
+	if target, err := os.Readlink(o.FormerHome); err != nil || target != o.NewHome {
+		t.Errorf("the old path should link to the new folder for running sessions: %q %v", target, err)
+	}
+	for _, f := range []string{"claudeforge", ".plugin-version", "install.log"} {
+		if _, err := os.Stat(filepath.Join(o.NewHome, "bin", f)); err == nil {
+			t.Errorf("the old plugin's %s was left behind", f)
+		}
+	}
+	calls, _ := os.ReadFile(log)
+	for _, want := range []string{"plugin uninstall claudeforge@claudeforge --scope user --json", "plugin marketplace remove claudeforge"} {
+		if !strings.Contains(string(calls), want) {
+			t.Errorf("claude was not asked to %q:\n%s", want, calls)
+		}
+	}
+	backups, _ := filepath.Glob(filepath.Join(o.NewHome, "backups", "*-before-rename"))
+	if len(backups) != 1 {
+		t.Errorf("expected one before-rename backup, found %v", backups)
+	}
+
+	// Running again changes nothing and asks Claude Code nothing.
+	os.Remove(log)
+	again := o
+	again.ForgeHome = o.NewHome
+	if err := again.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Error("a second run must not touch Claude Code")
+	}
+}
+
+func TestMigrateKeepsTheNewPluginsHelper(t *testing.T) {
+	o, _ := formerInstall(t)
+	os.MkdirAll(filepath.Join(o.NewHome, "bin"), 0o700)
+	os.WriteFile(filepath.Join(o.NewHome, "bin", "steelgate"), []byte("new helper"), 0o700)
+	if err := o.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(o.NewHome, "bin", "steelgate")); err != nil || string(data) != "new helper" {
+		t.Fatalf("the helper the new plugin downloaded was lost: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(o.NewHome, "forge.db")); err != nil {
+		t.Fatal("the data did not move")
+	}
+}
+
+func TestMigrateLeavesTwoDataFoldersAlone(t *testing.T) {
+	o, _ := formerInstall(t)
+	os.MkdirAll(o.NewHome, 0o700)
+	os.WriteFile(filepath.Join(o.NewHome, "forge.db"), []byte("newer"), 0o600)
+	if err := o.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(o.NewHome, "forge.db")); string(data) != "newer" {
+		t.Fatal("existing Steelgate data was overwritten")
+	}
+	if data, _ := os.ReadFile(filepath.Join(o.FormerHome, "forge.db")); string(data) != "data" {
+		t.Fatal("the old data must stay where it is when both folders hold data")
+	}
+	if !strings.Contains(o.Out.(*bytes.Buffer).String(), "already holds Steelgate data") {
+		t.Errorf("the user must be told why nothing moved:\n%s", o.Out.(*bytes.Buffer).String())
+	}
+}
+
+func TestMigrateDoesNothingForANewUser(t *testing.T) {
+	dir := t.TempDir()
+	o := Options{ClaudeDir: filepath.Join(dir, "c"), FormerHome: filepath.Join(dir, ".claudeforge"), NewHome: filepath.Join(dir, ".steelgate"), Claude: filepath.Join(dir, "no-claude"), Out: &bytes.Buffer{}}
+	if err := o.migrate(); err != nil || o.Out.(*bytes.Buffer).Len() != 0 {
+		t.Fatalf("nothing to migrate, yet: %v %q", err, o.Out.(*bytes.Buffer).String())
+	}
+}

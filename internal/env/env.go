@@ -40,12 +40,40 @@ func ClaudeDir(getenv Getenv) string {
 	return filepath.Join(home(getenv), ".claude")
 }
 
-// ForgeHome is Steelgate's own data folder: $STEELGATE_HOME or ~/.steelgate.
+// ForgeHome is Steelgate's own data folder: $STEELGATE_HOME or ~/.steelgate. Until 0.5.0 it falls
+// back to ClaudeForge's folder (the former name) while that one holds the data and the new one does
+// not yet; `steelgate install` moves it.
 func ForgeHome(getenv Getenv) string {
 	if dir := getenv("STEELGATE_HOME"); dir != "" {
 		return dir
 	}
+	dir := filepath.Join(home(getenv), ".steelgate")
+	if legacy := LegacyHome(getenv); !exists(filepath.Join(dir, "forge.db")) && exists(filepath.Join(legacy, "forge.db")) {
+		return legacy
+	}
+	return dir
+}
+
+// NewHome is where Steelgate keeps its data once any old folder has moved: $STEELGATE_HOME or
+// ~/.steelgate, without ForgeHome's fallback.
+func NewHome(getenv Getenv) string {
+	if dir := getenv("STEELGATE_HOME"); dir != "" {
+		return dir
+	}
 	return filepath.Join(home(getenv), ".steelgate")
+}
+
+// LegacyHome is the data folder of ClaudeForge, Steelgate's former name.
+func LegacyHome(getenv Getenv) string {
+	if dir := getenv("CLAUDEFORGE_HOME"); dir != "" {
+		return dir
+	}
+	return filepath.Join(home(getenv), ".claudeforge")
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func home(getenv Getenv) string {

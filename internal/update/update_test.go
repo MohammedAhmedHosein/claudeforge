@@ -91,3 +91,20 @@ func TestTamperedArchiveAndBadTagAreRefused(t *testing.T) {
 		t.Fatal("rollback without a previous version succeeded")
 	}
 }
+
+func TestReleasesBeforeTheRenameKeepTheirNames(t *testing.T) {
+	for tag, want := range map[string]string{
+		"v0.2.2":  "claudeforge_0.2.2_darwin_arm64.tar.gz",
+		"v0.1.0":  "claudeforge_0.1.0_darwin_arm64.tar.gz",
+		"v0.3.0":  "steelgate_0.3.0_darwin_arm64.tar.gz",
+		"v0.10.1": "steelgate_0.10.1_darwin_arm64.tar.gz",
+		"v1.0.0":  "steelgate_1.0.0_darwin_arm64.tar.gz",
+	} {
+		if got := ArchiveName(tag, "darwin", "arm64"); got != want {
+			t.Errorf("%s: %s, want %s", tag, got, want)
+		}
+	}
+	if ArchiveName("v0.2.2", "windows", "amd64") != "claudeforge_0.2.2_windows_amd64.zip" {
+		t.Error("Windows archives before the rename keep their name")
+	}
+}

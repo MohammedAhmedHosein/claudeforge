@@ -25,6 +25,20 @@ import (
 // Repo hosts the releases.
 const Repo = "MohammedAhmedHosein/steelgate"
 
+// FormerRepo is where releases before v0.3.0 were built, when Steelgate was called ClaudeForge;
+// their files and signatures carry that name, and GitHub redirects it to Repo.
+const FormerRepo = "MohammedAhmedHosein/claudeforge"
+
+// Name is the program's name inside a release's files: claudeforge before v0.3.0, steelgate since,
+// so rolling back to a 0.2.x release still finds its files.
+func Name(tag string) string {
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(tag, "v"), "%d.%d", &major, &minor); err == nil && major == 0 && minor < 3 {
+		return "claudeforge"
+	}
+	return "steelgate"
+}
+
 // Source says where releases come from; both URLs can be overridden for mirrors and tests.
 type Source struct {
 	API  string // latest-release JSON
@@ -86,7 +100,7 @@ func ArchiveName(tag, goos, goarch string) string {
 	if goos == "windows" {
 		ext = ".zip"
 	}
-	return fmt.Sprintf("steelgate_%s_%s_%s%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
+	return fmt.Sprintf("%s_%s_%s_%s%s", Name(tag), strings.TrimPrefix(tag, "v"), goos, goarch, ext)
 }
 
 // Fetch downloads and verifies the archive for this platform into dir and returns the extracted binary.
@@ -163,7 +177,7 @@ func verifySignature(ctx context.Context, s Source, tag, dir, sums string) error
 		}
 	}
 	out, err := exec.CommandContext(ctx, "cosign", "verify-blob", "--certificate", sums+".pem", "--signature", sums+".sig",
-		"--certificate-identity", "https://github.com/"+Repo+"/.github/workflows/release.yml@refs/tags/"+tag,
+		"--certificate-identity", "https://github.com/"+map[bool]string{true: FormerRepo, false: Repo}[Name(tag) == "claudeforge"]+"/.github/workflows/release.yml@refs/tags/"+tag,
 		"--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", sums).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("signature verification failed: %s", strings.TrimSpace(string(out)))
@@ -171,11 +185,15 @@ func verifySignature(ctx context.Context, s Source, tag, dir, sums string) error
 	return nil
 }
 
-// Extract pulls only the steelgate binary out of a tar.gz or zip archive.
+// Extract pulls only the program out of a tar.gz or zip archive: steelgate, or claudeforge in a
+// release from before the rename.
 func Extract(archive, dir string) (string, error) {
 	want := "steelgate"
+	if strings.HasPrefix(filepath.Base(archive), "claudeforge_") {
+		want = "claudeforge"
+	}
 	if strings.HasSuffix(archive, ".zip") {
-		want = "steelgate.exe"
+		want += ".exe"
 	}
 	target := filepath.Join(dir, "extracted-"+want)
 	write := func(r io.Reader) error {

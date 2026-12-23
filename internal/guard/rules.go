@@ -187,5 +187,5 @@ func steelgateAsk(args, assignments []string) string {
 // compared without case because Windows treats environment names that way.
 func forgeLocation(assignment string) bool {
 	name, _, _ := strings.Cut(strings.ToUpper(assignment), "=")
-	return name == "STEELGATE_HOME" || name == "STEELGATE_SKILLS_URL" || name == "HOME" || name == "USERPROFILE"
+	return name == "STEELGATE_HOME" || name == "STEELGATE_SKILLS_URL" || name == "CLAUDEFORGE_HOME" || name == "HOME" || name == "USERPROFILE"
 }

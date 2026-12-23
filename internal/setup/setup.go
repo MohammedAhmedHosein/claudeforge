@@ -37,8 +37,11 @@ var PluginID = Plugin + "@" + Marketplace
 // Options control an install or uninstall.
 type Options struct {
 	ClaudeDir, ForgeHome string
-	Source               string  // marketplace source: GitHub repo, URL or local path
-	ListingBudget        float64 // skillListingBudgetFraction to set; 0 leaves it alone
+	// FormerHome and NewHome are ClaudeForge's data folder (Steelgate's former name) and where
+	// Steelgate keeps its data; Install moves the first to the second. Empty: no move.
+	FormerHome, NewHome string
+	Source              string  // marketplace source: GitHub repo, URL or local path
+	ListingBudget       float64 // skillListingBudgetFraction to set; 0 leaves it alone
 	// Choices says what to add. nil keeps the last install's choices (all on for a first
 	// install), minus a status line or spinner the user deleted since, so an update never
 	// brings back something the user turned off.
@@ -246,6 +249,9 @@ func Install(o Options) (*Manifest, error) {
 			o.Source = path
 		}
 	}
+	if err := o.migrate(); err != nil {
+		return nil, err
+	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
 	doc, err := settings.Load(settingsPath)
 	if err != nil {
@@ -450,5 +456,5 @@ func count(c *settings.Change) int {
 
 // Defaults fills directories from the environment.
 func Defaults(getenv env.Getenv) Options {
-	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv)}
+	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv)}
 }

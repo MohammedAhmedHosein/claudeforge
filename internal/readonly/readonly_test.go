@@ -41,3 +41,14 @@ func TestIsReviewer(t *testing.T) {
 		t.Fatal("reviewer detection is wrong")
 	}
 }
+
+func TestReviewersStayReadOnlyUnderTheFormerName(t *testing.T) {
+	for _, agent := range []string{"steelgate:code-reviewer", "claudeforge:code-reviewer", "claudeforge:security-reviewer", "code-reviewer"} {
+		if !IsReviewer(agent) {
+			t.Errorf("%s must stay read-only", agent)
+		}
+	}
+	if IsReviewer("claudeforge:qa-engineer") || !PluginAgent("claudeforge:qa-engineer") || !PluginAgent("steelgate:qa-engineer") || PluginAgent("other:code-reviewer") {
+		t.Error("plugin agents are recognised by either name, reviewers by role")
+	}
+}

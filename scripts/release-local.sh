@@ -20,13 +20,24 @@ for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 wi
   bin=steelgate && [ "$os" = windows ] && bin=steelgate.exe
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X $pkg.Version=$version -X $pkg.Commit=$commit -X $pkg.Date=$date" -o "$stage/$bin" ./cmd/steelgate
   cp LICENSE NOTICE README.md THIRD_PARTY_NOTICES.md "$stage/"
-  if [ "$os" = windows ]; then (cd "$stage" && zip -q -X "../../$name.zip" ./*)
-  else tar -C "$stage" -czf "$out/$name.tar.gz" $(cd "$stage" && ls)
+  # Bridge archive, until 0.5.0: the same program named claudeforge (Steelgate's former name), so
+  # `claudeforge update` from 0.2.x finds its file. It then installs Steelgate, which renames itself.
+  bridge="claudeforge_${version}_${os}_${arch}"
+  bstage="$out/stage/$bridge" && mkdir -p "$bstage"
+  bbin=claudeforge && [ "$os" = windows ] && bbin=claudeforge.exe
+  cp "$stage/$bin" "$bstage/$bbin" && cp LICENSE NOTICE README.md THIRD_PARTY_NOTICES.md "$bstage/"
+  if [ "$os" = windows ]; then
+    (cd "$stage" && zip -q -X "../../$name.zip" ./*)
+    (cd "$bstage" && zip -q -X "../../$bridge.zip" ./*)
+  else
+    tar -C "$stage" -czf "$out/$name.tar.gz" $(cd "$stage" && ls)
+    tar -C "$bstage" -czf "$out/$bridge.tar.gz" $(cd "$bstage" && ls)
   fi
 done
 rm -rf "$out/stage"
-(cd "$out" && shasum -a 256 steelgate_* > checksums.txt)
-# The plugin's launcher trusts only these pinned checksums: commit this file before tagging.
-cp "$out/checksums.txt" plugin/checksums.txt
+(cd "$out" && shasum -a 256 steelgate_* claudeforge_* > checksums.txt)
+# The plugin's launcher trusts only these pinned checksums, Steelgate's own archives: commit this
+# file before tagging.
+grep '  steelgate_' "$out/checksums.txt" > plugin/checksums.txt
 echo "Pinned the checksums in plugin/checksums.txt: commit it, then tag that commit"
 echo "Built $(ls "$out" | wc -l | tr -d ' ') files in $out"

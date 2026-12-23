@@ -44,7 +44,7 @@ func finish(ctx *hook.Context) (*hook.Result, error) {
 	if in.StopHookActive || len(in.BackgroundTasks) > 0 {
 		return nil, nil // one push per turn at most, and never while background work runs
 	}
-	if ctx.Event == "subagent-stop" && (readonly.IsReviewer(in.AgentType) || !strings.HasPrefix(in.AgentType, "steelgate:")) {
+	if ctx.Event == "subagent-stop" && (readonly.IsReviewer(in.AgentType) || !readonly.PluginAgent(in.AgentType)) {
 		return nil, nil
 	}
 	db, err := store.Open(store.Path(ctx.ForgeHome))

@@ -105,6 +105,12 @@ func runRollback(io IO, args []string) int {
 	out, _ := exec.Command(self, "--version").Output()
 	p := term.New(io.Stdout, io.Getenv)
 	p.Step(term.Rewind, "Rolled back", "to %s", strings.TrimSpace(string(out)))
-	p.Hint("steelgate install", "match the plugin to this version")
+	if strings.HasPrefix(strings.TrimSpace(string(out)), "claudeforge ") {
+		// Back before the rename: the old program reconnects its own plugin, and Steelgate's goes.
+		p.Hint("claudeforge install", "reconnect ClaudeForge's plugin")
+		p.Hint("claude plugin uninstall steelgate@steelgate", "remove Steelgate's plugin")
+	} else {
+		p.Hint("steelgate install", "match the plugin to this version")
+	}
 	return ExitOK
 }

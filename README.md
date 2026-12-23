@@ -4,6 +4,8 @@
 
 ### Make Claude Code a careful engineer: a safety guard, quality gates and the right skill for every prompt.
 
+<sub>Formerly <b>ClaudeForge</b>: <a href="#-upgrading-from-claudeforge">upgrading takes one command</a>.</sub>
+
 [![Release](https://img.shields.io/github/v/release/MohammedAhmedHosein/steelgate?sort=semver&color=10B981&label=release)](https://github.com/MohammedAhmedHosein/steelgate/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-single%20binary-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -78,6 +80,19 @@ The full installer verifies its download, then opens the **guided setup**: tick 
 
 > **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog (on Windows, Git also gives Claude Code its Bash tool). The full installer shows its plan and asks before installing either. To install them without asking, run `curl -fsSL <installer URL> | STEELGATE_YES=1 sh` (PowerShell: `$env:STEELGATE_YES='1'` before the `irm` line); `STEELGATE_NO_PREREQS=1` skips the check.
 > Prefer to read installers first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
+
+### 🔁 Upgrading from ClaudeForge
+
+Steelgate was called ClaudeForge until 0.3.0 (the name was already taken by another Claude Code project). One command moves you over:
+
+```sh
+claudeforge update
+```
+
+It installs Steelgate, backs up your settings, swaps the old `claudeforge@claudeforge` plugin and its settings for `steelgate@steelgate`, and moves `~/.claudeforge` to `~/.steelgate` with all your history. Then restart any open Claude Code sessions. `claudeforge` keeps working as another name for `steelgate` until 0.5.0, and so do `CLAUDEFORGE_HOME` and `CLAUDEFORGE_STYLE`; the agents are now `steelgate:code-reviewer` and so on.
+
+- **Installed only the plugin?** Run `claude plugin uninstall claudeforge@claudeforge` and `claude plugin marketplace remove claudeforge`, then install Steelgate as above.
+- **Want to go back?** `steelgate rollback` returns to the previous version; then run `claudeforge install` and `claude plugin uninstall steelgate@steelgate`. Your data stays readable by 0.2.x.
 
 ## 🧭 Everyday commands
 

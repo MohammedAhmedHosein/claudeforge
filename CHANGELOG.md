@@ -2,6 +2,13 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Improved
+- One command now sets up a fresh computer: the installers check for Claude Code (2.1.300 or newer) and Git, show exactly what they would run, and with your consent install what is missing (Claude Code with Anthropic's official installer; Git with winget on Windows, which accepts its license agreements, or with Homebrew, Apple's Command Line Tools or the system package manager) or update an old Claude Code. Without a terminal to ask, they install nothing unless `CLAUDEFORGE_YES=1`. When Claude Code is still missing, ClaudeForge is installed and tells you to run `claudeforge install` once Claude Code is there, instead of failing; the PATH advice covers Claude Code's folder too.
+- Windows: if setup fails when the installer was started with `irm … | iex`, the error stays on screen instead of the window closing.
+- README: the Windows line comes first, with a warning not to run the macOS/Linux line through WSL.
+
 ## [0.2.2] - 2026-12-22
 
 ### Fixed

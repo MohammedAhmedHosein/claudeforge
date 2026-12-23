@@ -261,3 +261,10 @@ func TestPinnedChecksumsMatchThePluginVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherBootstrapSkipsThePrerequisiteStep(t *testing.T) {
+	launcher, _ := os.ReadFile(filepath.Join("bin", "claudeforge"))
+	if n := strings.Count(string(launcher), "CLAUDEFORGE_NO_PREREQS=1"); n != 2 {
+		t.Fatalf("both bootstrap paths must skip installing prerequisites from a hook (found %d)", n)
+	}
+}

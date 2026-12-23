@@ -17,6 +17,9 @@
 #   CLAUDEFORGE_CHECKSUMS_FILE  a local checksums.txt to trust instead of the release's own copy
 #                            (the plugin's launcher passes the one pinned in the plugin)
 #   CLAUDEFORGE_STYLE        plain or fancy (default: fancy in a terminal); NO_COLOR drops colour
+#   CLAUDEFORGE_YES=1        install missing prerequisites (Claude Code, git) without asking
+#   CLAUDEFORGE_NO_PREREQS=1 do not check or install prerequisites
+#   CLAUDEFORGE_CLAUDE_INSTALLER_URL  Claude Code installer to use (default: Anthropic's official one)
 set -eu
 
 REPO="MohammedAhmedHosein/claudeforge"
@@ -95,6 +98,123 @@ case "$(uname -m)" in
 esac
 step 💻 System "$( [ "$os" = darwin ] && echo macOS || echo Linux ) $arch"
 
+# Prerequisites: Claude Code 2.1.300 or newer, and git for the skill catalog. Missing ones are
+# installed with the user's consent, after showing exactly what will run: Claude Code with
+# Anthropic's official installer, git with the system's package manager. Without a terminal to ask,
+# nothing is installed unless CLAUDEFORGE_YES=1. Every program started here reads /dev/null, not
+# stdin: under `curl | sh` stdin is the rest of this script.
+MIN_CLAUDE=2.1.300
+CLAUDE_INSTALLER="${CLAUDEFORGE_CLAUDE_INSTALLER_URL:-https://claude.ai/install.sh}"
+USER_PATH="$PATH" # the PATH new terminals get; this run may add folders to its own copy
+claude_bin() { command -v claude 2>/dev/null || { [ -x "$HOME/.local/bin/claude" ] && printf '%s\n' "$HOME/.local/bin/claude"; }; }
+claude_version() { # empty when Claude Code is missing, "unknown" when its version cannot be read
+  c=$(claude_bin) || return 0
+  v=$("$c" --version </dev/null 2>/dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1)
+  printf '%s\n' "${v:-unknown}"
+}
+older() { # true when version $1 is older than $2
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]
+}
+too_old() { [ -n "$cv" ] && [ "$cv" != unknown ] && older "$cv" "$MIN_CLAUDE"; }
+claude_name() { if [ "$cv" = unknown ]; then echo "Claude Code (version not readable)"; else echo "Claude Code $cv"; fi; }
+claude_usable() { [ -n "$cv" ] && ! too_old; }
+git_works() {
+  # On a Mac without the Command Line Tools, /usr/bin/git is a stub that opens Apple's installer.
+  if [ "$os" = darwin ] && [ "$(command -v git 2>/dev/null)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then return 1; fi
+  git --version </dev/null >/dev/null 2>&1
+}
+git_plan() { # the command that installs git here, from fixed strings only
+  if command -v brew >/dev/null 2>&1; then echo "brew install git"; return; fi
+  if [ "$os" = darwin ]; then echo "xcode-select --install"; return; fi
+  if [ "$(id -u)" = 0 ]; then s=; elif command -v sudo >/dev/null 2>&1; then s="sudo "; else return; fi
+  if command -v apt-get >/dev/null 2>&1; then echo "${s}apt-get update -qq && ${s}env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git"
+  elif command -v dnf >/dev/null 2>&1; then echo "${s}dnf install -y -q git"
+  elif command -v yum >/dev/null 2>&1; then echo "${s}yum install -y -q git"
+  elif command -v pacman >/dev/null 2>&1; then echo "${s}pacman -S --noconfirm --needed git"
+  elif command -v zypper >/dev/null 2>&1; then echo "${s}zypper --non-interactive install git"
+  elif command -v apk >/dev/null 2>&1; then echo "${s}apk add git"
+  fi
+}
+claude_ok=1
+if [ "${CLAUDEFORGE_NO_PREREQS:-}" != 1 ]; then
+  case "$CLAUDE_INSTALLER" in
+    *@*) die "refusing a Claude Code installer URL with credentials or an @ in it: $CLAUDE_INSTALLER" ;;
+    https://* | http://127.0.0.1[:/]* | http://localhost[:/]*) ;;
+    *) die "refusing to download the Claude Code installer over an insecure connection: $CLAUDE_INSTALLER" ;;
+  esac
+  have_git=; git_works && have_git=1
+  cv=$(claude_version)
+  needs=
+  [ -n "$have_git" ] || needs="git"
+  if [ -z "$cv" ]; then needs="${needs:+$needs, }Claude Code"
+  elif too_old; then needs="${needs:+$needs, }a newer Claude Code (found $cv, needs $MIN_CLAUDE+)"
+  fi
+  if [ -z "$needs" ]; then
+    step ✅ Ready "$(claude_name) and git found"
+  else
+    step 🧰 Needs "$needs"
+    plan_git=; [ -n "$have_git" ] || plan_git=$(git_plan)
+    yes=; [ "${CLAUDEFORGE_YES:-}" = 1 ] && yes=1
+    ask=; [ -z "$yes" ] && [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null && ask=1
+    if [ -n "$yes$ask" ]; then
+      note "This will:"
+      if [ -z "$have_git" ]; then
+        if [ "$plan_git" = "xcode-select --install" ]; then note "  git:  open Apple's Command Line Tools installer (finish it, then run this installer again)"
+        elif [ -n "$plan_git" ]; then note "  git:  run: $plan_git"
+        else note "  git:  nothing (no package manager found): install git yourself"
+        fi
+      fi
+      if [ -z "$cv" ]; then note "  Claude Code:  download and run Anthropic's installer from $CLAUDE_INSTALLER (with bash)"
+      elif too_old; then note "  Claude Code:  run: claude update"
+      fi
+    fi
+    if [ -n "$ask" ]; then
+      printf '     Go ahead? [Y/n] ' >&2
+      answer=; read -r answer </dev/tty || answer=n
+      case "$answer" in [nN]*) ;; *) yes=1 ;; esac
+    fi
+    if [ -z "$yes" ]; then
+      step ℹ️ Skipped "install them yourself, then run \`claudeforge install\`; or run this again with: curl -fsSL <this URL> | CLAUDEFORGE_YES=1 sh"
+      [ -n "$have_git" ] || note "git: ${plan_git:-your package manager (brew install git, sudo apt install git, ...)}"
+      claude_usable || note "Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (or: claude update)"
+    else
+      if [ -z "$have_git" ]; then
+        if [ -n "$plan_git" ]; then
+          step ⬇️ git "running: $plan_git"
+          sh -c "$plan_git" </dev/null || true
+        fi
+        if git_works; then step ✅ git "$(git --version </dev/null)"
+        elif [ "$plan_git" = "xcode-select --install" ]; then step 🟡 git "finish the Command Line Tools window, then run this installer again (git is needed for the skill catalog)"
+        else step 🟡 git "not installed: install git yourself; ClaudeForge works without it except the skill catalog"
+        fi
+      fi
+      if [ -z "$cv" ]; then
+        if command -v bash >/dev/null 2>&1; then
+          step ⬇️ Claude "installing Claude Code with Anthropic's installer ($CLAUDE_INSTALLER)"
+          ci=$(mktemp "${TMPDIR:-/tmp}/claude-install.XXXXXX")
+          if fetch "$CLAUDE_INSTALLER" "$ci"; then bash "$ci" </dev/null || true; fi
+          rm -f "$ci"
+        else
+          step 🟡 Claude "Anthropic's installer needs bash, which is missing: install bash, then run this again"
+        fi
+      elif too_old; then
+        step 🔄 Claude "updating Claude Code $cv"
+        "$(claude_bin)" update </dev/null || true
+      fi
+      cv=$(claude_version)
+      if claude_usable; then step ✅ Claude "$(claude_name)"
+      elif [ -n "$cv" ]; then step 🟡 Claude "Claude Code $cv is older than $MIN_CLAUDE and could not be updated: run \`claude update\`"
+      else step 🟡 Claude "Claude Code is still missing: see https://code.claude.com/docs/en/setup"
+      fi
+    fi
+    cv=$(claude_version)
+    claude_usable || claude_ok=
+  fi
+  # Anthropic's installer puts claude in ~/.local/bin, which may not be on PATH yet: use it for the
+  # rest of this run, and say so below if new terminals will not find it.
+  if [ -n "$cv" ] && ! command -v claude >/dev/null 2>&1; then PATH="$PATH:$HOME/.local/bin"; export PATH; fi
+fi
+
 tag="${CLAUDEFORGE_VERSION:-}"
 if [ -z "$tag" ]; then
   api="${CLAUDEFORGE_API_URL:-https://api.github.com/repos/$REPO/releases/latest}"
@@ -153,14 +273,26 @@ cp "$work/claudeforge" "$target.new" && chmod 755 "$target.new" && mv -f "$targe
 step 📦 Installed "$("$target" --version) at $(tilde "$target")"
 [ -z "$kept" ] || step ⏪ Kept "the previous version, for \`claudeforge rollback\`"
 
-case ":$PATH:" in
-  *":$INSTALL_DIR:"*) ;;
-  *) step 🔗 PATH "add $(tilde "$INSTALL_DIR") to PATH so your terminal finds claudeforge:"
-     note "echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc), then open a new terminal" ;;
-esac
+# Compare with the PATH new terminals get, not this run's copy, which may have gained ~/.local/bin.
+missing_dirs= shown= finds=
+case ":$USER_PATH:" in *":$INSTALL_DIR:"*) ;; *) missing_dirs="$INSTALL_DIR" shown="$(tilde "$INSTALL_DIR")" finds=claudeforge ;; esac
+# claude only in ~/.local/bin, where Anthropic's installer puts it, and not on the user's PATH
+if [ -x "$HOME/.local/bin/claude" ] && ! PATH="$USER_PATH" command -v claude >/dev/null 2>&1; then
+  finds="${finds:+$finds and }claude"
+  case ":$missing_dirs:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) missing_dirs="${missing_dirs:+$missing_dirs:}$HOME/.local/bin" shown="${shown:+$shown and }~/.local/bin" ;;
+  esac
+fi
+if [ -n "$missing_dirs" ]; then
+  step 🔗 PATH "add $shown to PATH so new terminals find $finds:"
+  note "echo 'export PATH=\"$missing_dirs:\$PATH\"' >> ~/.zshrc   (or ~/.bashrc), then open a new terminal"
+fi
 
 if [ "${CLAUDEFORGE_NO_SETUP:-}" = "1" ]; then
   step 🎉 Done "skipped connecting to Claude Code; run \`claudeforge install\` when ready"
+elif [ -z "$claude_ok" ]; then
+  step 🎉 Done "ClaudeForge is installed; once Claude Code is installed, run \`claudeforge install\` to connect them"
 else
   [ -z "$fancy" ] || printf '\n' >&2
   # In a terminal, the guided setup asks what to add; `curl | sh` keeps stdin for the script,
@@ -168,6 +300,6 @@ else
   if [ -n "$fancy" ] && [ "${CLAUDEFORGE_STYLE:-}" != fancy ] && (: </dev/tty) 2>/dev/null; then
     PATH="$INSTALL_DIR:$PATH" "$target" setup </dev/tty
   else
-    PATH="$INSTALL_DIR:$PATH" "$target" install
+    PATH="$INSTALL_DIR:$PATH" "$target" install </dev/null
   fi
 fi

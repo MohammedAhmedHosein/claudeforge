@@ -34,19 +34,23 @@ Pick **one** of the two options below. Each takes about a minute.
 
 ### ⚡ Option 1: Full install (recommended)
 
-Adds the `claudeforge` command, the live dashboard, the status line and the guided setup.
+One command sets up everything on a fresh computer: it checks for **Claude Code** and **Git**, shows exactly what it would run for anything missing (Anthropic's official Claude Code installer; Git through `winget` on Windows, which accepts Git's license, or your package manager on Linux, or Homebrew or Apple's Command Line Tools on macOS) and asks once, then adds the `claudeforge` command, the live dashboard, the status line and the guided setup.
 
-**🍎 macOS and 🐧 Linux**
+**🪟 Windows**: open **PowerShell** (Start menu → type *PowerShell* → Enter) and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
+```
+
+> ⚠️ On Windows, use the PowerShell line above as it is. Don't put `wsl` or `sh -c` in front of the macOS/Linux line: that needs a Linux distribution installed in WSL, and stops with *"Windows Subsystem for Linux has no installed distributions"*.
+
+**🍎 macOS and 🐧 Linux**: open Terminal and paste:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh
 ```
 
-**🪟 Windows (PowerShell)**
-
-```powershell
-irm https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.ps1 | iex
-```
+When it finishes, open a **new** terminal window and type `claudeforge`. The first time, Claude Code asks you to sign in.
 
 ### 🧩 Option 2: Claude Code plugin only
 
@@ -72,7 +76,7 @@ The full installer verifies its download, then opens the **guided setup**: tick 
 
 <p align="center"><img src="docs/images/setup.png" alt="Guided setup: choose permission rules, status line, spinner, skill catalog and history mode" width="760"></p>
 
-> **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog.
+> **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog (on Windows, Git also gives Claude Code its Bash tool). The full installer shows its plan and asks before installing either. To install them without asking, run `curl -fsSL <installer URL> | CLAUDEFORGE_YES=1 sh` (PowerShell: `$env:CLAUDEFORGE_YES='1'` before the `irm` line); `CLAUDEFORGE_NO_PREREQS=1` skips the check.
 > Prefer to read installers first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
 
 ## 🧭 Everyday commands

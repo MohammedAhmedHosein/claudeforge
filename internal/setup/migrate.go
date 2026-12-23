@@ -2,13 +2,13 @@ package setup
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/MohammedAhmedHosein/steelgate/internal/backup"
-	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
 	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
@@ -18,8 +18,10 @@ const (
 	FormerPluginID    = "claudeforge@claudeforge"
 )
 
-// formerHelperFiles are what ClaudeForge's plugin launcher left in <home>/bin.
-var formerHelperFiles = []string{"claudeforge", "claudeforge.exe", "claudeforge.previous", "claudeforge.exe.previous", ".plugin-version", "install.log", "install.log.busy", ".installing"}
+// formerPrograms are the copies of the old program ClaudeForge's plugin launcher kept in <home>/bin.
+// Its other files there (.plugin-version, install.log) share names with the new launcher's and are
+// left alone.
+var formerPrograms = []string{"claudeforge", "claudeforge.exe", "claudeforge.previous", "claudeforge.exe.previous"}
 
 // migrate moves an install made under the former name, ClaudeForge, before the normal install
 // runs: it backs up, removes the old plugin and marketplace from Claude Code (so their hooks stop
@@ -29,10 +31,10 @@ func (o *Options) migrate() error {
 	if o.FormerHome == "" || o.NewHome == "" || samePath(o.FormerHome, o.NewHome) {
 		return nil
 	}
-	// A real folder, not the link an earlier move left; without it there is nothing to move, and
-	// Claude Code is not asked about the old plugin (that takes a few seconds).
+	// A real folder holding ClaudeForge's data, not the link an earlier move left; without it there
+	// is nothing to move, and Claude Code is not asked about the old plugin (that takes a few seconds).
 	info, err := os.Lstat(o.FormerHome)
-	formerData := err == nil && info.IsDir()
+	formerData := err == nil && info.IsDir() && (regularFile(filepath.Join(o.FormerHome, "forge.db")) || regularFile(filepath.Join(o.FormerHome, "manifest.json")))
 	if !formerData {
 		o.renameSelf()
 		return nil
@@ -68,7 +70,39 @@ func (o *Options) migrate() error {
 		o.ForgeHome = o.NewHome
 	}
 	o.renameSelf()
+	o.bridgeOldLauncher()
+	o.step(term.Warn, "Restart", "open Claude Code sessions still run the old plugin: restart them to use Steelgate's")
 	return nil
+}
+
+// bridgeOldLauncher leaves a `claudeforge` program where ClaudeForge's plugin launcher looks
+// (<home>/bin), pointing at Steelgate: sessions opened before the move keep their guard until they
+// restart, also when the old program was never on PATH (plugin-only installs).
+func (o *Options) bridgeOldLauncher() {
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	if real, err := filepath.EvalSymlinks(self); err == nil {
+		self = real
+	}
+	bin := filepath.Join(o.ForgeHome, "bin")
+	if info, err := os.Lstat(bin); err != nil || !info.IsDir() {
+		return // no helper folder, or a link: leave it alone
+	}
+	name := "claudeforge"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	target := filepath.Join(bin, name)
+	if _, err := os.Lstat(target); err == nil {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		copyNew(self, target)
+		return
+	}
+	os.Symlink(self, target)
 }
 
 // formerPluginState reports whether Claude Code still has ClaudeForge's plugin and marketplace.
@@ -99,6 +133,12 @@ func (o *Options) formerPluginState() (plugin, marketplace bool) {
 // folders hold data, which is left for the user to settle. On macOS and Linux the old path becomes
 // a link to the new one, so sessions started before the move keep working.
 func moveHome(from, to string) error {
+	// Links are never followed: a linked folder could send the files below somewhere else.
+	for _, dir := range []string{to, filepath.Join(to, "bin"), filepath.Join(from, "bin")} {
+		if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
+			return fmt.Errorf("%s is not a plain folder", term.Home(dir))
+		}
+	}
 	if entries, err := os.ReadDir(to); err == nil {
 		for _, e := range entries {
 			if e.Name() != "bin" {
@@ -106,6 +146,11 @@ func moveHome(from, to string) error {
 			}
 		}
 		helpers, _ := os.ReadDir(filepath.Join(to, "bin"))
+		for _, h := range helpers {
+			if !h.Type().IsRegular() {
+				return fmt.Errorf("%s holds something other than plain files", term.Home(filepath.Join(to, "bin")))
+			}
+		}
 		if err := os.MkdirAll(filepath.Join(from, "bin"), 0o700); err != nil {
 			return err
 		}
@@ -126,8 +171,10 @@ func moveHome(from, to string) error {
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
-	for _, name := range formerHelperFiles {
-		os.RemoveAll(filepath.Join(to, "bin", name))
+	for _, name := range formerPrograms {
+		if path := filepath.Join(to, "bin", name); regularFile(path) {
+			os.Remove(path)
+		}
 	}
 	if runtime.GOOS != "windows" {
 		_ = os.Symlink(to, from)
@@ -151,16 +198,15 @@ func (o *Options) renameSelf() {
 		return
 	}
 	target := filepath.Join(filepath.Dir(self), "steelgate"+ext)
-	if _, err := os.Stat(target); err == nil {
-		return
+	if _, err := os.Lstat(target); err == nil {
+		return // something is there already, even a link: never write through it
 	}
-	if err := fsutil.CopyFile(self, target); err != nil {
+	if err := copyNew(self, target); err != nil {
 		o.step(term.Warn, "Command", "could not create %s: %v", term.Home(target), err)
 		return
 	}
-	os.Chmod(target, 0o755)
-	if _, err := os.Stat(self + ".previous"); err == nil && fsutil.CopyFile(self+".previous", target+".previous") == nil {
-		os.Chmod(target+".previous", 0o755)
+	if regularFile(self + ".previous") {
+		copyNew(self+".previous", target+".previous")
 	}
 	if runtime.GOOS != "windows" {
 		link := self + ".link"
@@ -170,6 +216,30 @@ func (o *Options) renameSelf() {
 		}
 	}
 	o.step(term.Link, "Command", "use `steelgate` from now on (claudeforge keeps working until 0.5.0)")
+}
+
+// copyNew copies a program to a path that must not exist yet (no following links, no overwriting).
+func copyNew(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(dst)
+		return err
+	}
+	return out.Close()
+}
+
+func regularFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func samePath(a, b string) bool {

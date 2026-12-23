@@ -89,10 +89,11 @@ Steelgate was called ClaudeForge until 0.3.0 (the name was already taken by anot
 claudeforge update
 ```
 
-It installs Steelgate, backs up your settings, swaps the old `claudeforge@claudeforge` plugin and its settings for `steelgate@steelgate`, and moves `~/.claudeforge` to `~/.steelgate` with all your history. Then restart any open Claude Code sessions. `claudeforge` keeps working as another name for `steelgate` until 0.5.0, and so do `CLAUDEFORGE_HOME` and `CLAUDEFORGE_STYLE`; the agents are now `steelgate:code-reviewer` and so on.
+It installs Steelgate, backs up your settings, swaps the old `claudeforge@claudeforge` plugin and its settings for `steelgate@steelgate`, and moves `~/.claudeforge` to `~/.steelgate` with all your history. Then **restart any open Claude Code sessions**: until then they run the old plugin. `claudeforge` keeps working as another name for `steelgate` until 0.5.0, and so do `CLAUDEFORGE_HOME` and `CLAUDEFORGE_STYLE`; the agents are now `steelgate:code-reviewer` and so on.
 
 - **Installed only the plugin?** Run `claude plugin uninstall claudeforge@claudeforge` and `claude plugin marketplace remove claudeforge`, then install Steelgate as above.
-- **Want to go back?** `steelgate rollback` returns to the previous version; then run `claudeforge install` and `claude plugin uninstall steelgate@steelgate`. Your data stays readable by 0.2.x.
+- **Have `cosign` installed?** ClaudeForge 0.2.x checks release signatures against the old repository name, so `claudeforge update` stops there: use the one-line installer above instead.
+- **Want to go back?** Fixing forward with `steelgate update` is safer. To return to ClaudeForge 0.2.x anyway, run `steelgate rollback --across-rename`: it also removes Steelgate's plugin (0.2.x cannot keep its reviewer agents read-only), so the guard is off until you install again. Your data stays readable by 0.2.x.
 
 ## 🧭 Everyday commands
 

@@ -4,7 +4,7 @@ Every release is built once, on a maintainer's machine, because the plugin pins 
 
 1. Set the version in `plugin/.claude-plugin/plugin.json` and add the CHANGELOG entry; commit.
 2. `./scripts/check.sh`
-3. `scripts/release-local.sh <version>` builds `dist/<version>/` (six `steelgate_*` archives, six `claudeforge_*` bridge archives holding the same program, and `checksums.txt` listing all twelve) and copies the six Steelgate checksums to `plugin/checksums.txt`. The bridge archives let `claudeforge update` from 0.2.x find its file; publish them with every release until 0.5.0.
+3. `scripts/release-local.sh <version>` builds `dist/<version>/` (six `steelgate_*` archives, six `claudeforge_*` bridge archives holding the same program, and `checksums.txt` listing all twelve) and copies all twelve checksums to `plugin/checksums.txt` (the launcher reads its own `steelgate_` entry; the signing workflow compares the whole file with the published one). The bridge archives let `claudeforge update` from 0.2.x find its file; publish them with every release until 0.5.0.
 4. Commit `plugin/checksums.txt`, then tag that commit: `git tag -a v<version> -m "Steelgate <version>"`.
 5. Push the tag and publish the release with exactly the files from step 3:
    `gh release create v<version> dist/<version>/steelgate_* dist/<version>/claudeforge_* dist/<version>/checksums.txt --title "Steelgate <version>" --notes-file <notes>`

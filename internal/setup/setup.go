@@ -458,3 +458,23 @@ func count(c *settings.Change) int {
 func Defaults(getenv env.Getenv) Options {
 	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv)}
 }
+
+// RemovePlugin takes Steelgate's plugin and marketplace out of Claude Code, leaving settings alone.
+// Rolling back to ClaudeForge uses it: that version cannot keep Steelgate's reviewers read-only.
+func (o *Options) RemovePlugin() error {
+	if status, err := o.Status(); err != nil {
+		return err
+	} else if status != nil {
+		if _, err := o.claude("plugin", "uninstall", PluginID, "--scope", "user", "--json"); err != nil {
+			return err
+		}
+		o.step(term.Broom, "Removed", "the %s plugin", PluginID)
+	}
+	if present, err := o.hasMarketplace(); err == nil && present {
+		if _, err := o.claude("plugin", "marketplace", "remove", Marketplace); err != nil {
+			return err
+		}
+		o.step(term.Broom, "Removed", "the %s marketplace", Marketplace)
+	}
+	return nil
+}

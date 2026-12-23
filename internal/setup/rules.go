@@ -18,6 +18,8 @@ func Rules() settings.Desired {
 			"Bash(kubectl delete *)", "Bash(npm publish*)", "Bash(git push --force*)", "Bash(git push -f *)", "Bash(dropdb *)",
 			"Edit(//**/.env.production*)",
 			"Bash(steelgate catalog show *-online*)", "Bash(steelgate catalog *-online* show *)", "Bash(steelgate catalog *-authorized*)", "Bash(steelgate catalog online on*)",
+			// the former name runs the same program until 0.5.0
+			"Bash(claudeforge catalog show *-online*)", "Bash(claudeforge catalog *-online* show *)", "Bash(claudeforge catalog *-authorized*)", "Bash(claudeforge catalog online on*)",
 		},
 		"deny": {
 			"Bash(rm -rf /)", "Bash(rm -rf ~)", "Bash(rm -rf ~/)", "Bash(rm -rf $HOME)",

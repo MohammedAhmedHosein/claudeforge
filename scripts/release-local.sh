@@ -36,8 +36,9 @@ for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 wi
 done
 rm -rf "$out/stage"
 (cd "$out" && shasum -a 256 steelgate_* claudeforge_* > checksums.txt)
-# The plugin's launcher trusts only these pinned checksums, Steelgate's own archives: commit this
+# The plugin's launcher trusts only these pinned checksums (it looks up its own steelgate_ archive);
+# the signing workflow compares them with the published file, bridge archives included. Commit this
 # file before tagging.
-grep '  steelgate_' "$out/checksums.txt" > plugin/checksums.txt
+cp "$out/checksums.txt" plugin/checksums.txt
 echo "Pinned the checksums in plugin/checksums.txt: commit it, then tag that commit"
 echo "Built $(ls "$out" | wc -l | tr -d ' ') files in $out"

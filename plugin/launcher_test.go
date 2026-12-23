@@ -254,9 +254,6 @@ func TestPinnedChecksumsMatchThePluginVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plugin/checksums.txt is missing: build the release with scripts/release-local.sh %s and commit it (RELEASING.md)", plugin.Version)
 	}
-	if strings.Contains(string(pinned), "claudeforge_") {
-		t.Error("the plugin pins only Steelgate's own archives, not the bridge copies for 0.2.x updates")
-	}
 	for _, target := range []string{"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip"} {
 		name := "steelgate_" + plugin.Version + "_" + target
 		if !strings.Contains(string(pinned), "  "+name+"\n") {

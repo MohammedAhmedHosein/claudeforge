@@ -267,6 +267,22 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		}
 	}
 	if steelgate(name) {
+		if len(args) > 0 && args[0] == "run" {
+			// `steelgate run` runs its arguments (one argument as a shell script): judge them as
+			// the command they are.
+			inner := args[1:]
+			if len(inner) > 0 && inner[0] == "--" {
+				inner = inner[1:]
+			}
+			switch len(inner) {
+			case 0:
+				return Verdict{}
+			case 1:
+				return inspect(inner[0], cwd, depth+1)
+			default:
+				return inspect(shellJoin(inner), cwd, depth+1)
+			}
+		}
 		if reason := steelgateAsk(args, c.Assignments); reason != "" {
 			return Verdict{"ask", "it " + reason}
 		}
@@ -733,3 +749,16 @@ func fedByXargs(argv []string) bool {
 // steelgate reports the Steelgate command under its current or its former name (claudeforge,
 // until 0.5.0): both run the same program.
 func steelgate(program string) bool { return program == "steelgate" || program == "claudeforge" }
+
+// shellJoin rebuilds a command line from parsed arguments, quoting the ones that need it.
+func shellJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		if a != "" && regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./~-]+$`).MatchString(a) {
+			quoted[i] = a
+		} else {
+			quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(quoted, " ")
+}

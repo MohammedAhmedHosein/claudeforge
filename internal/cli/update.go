@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
 	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 	"github.com/MohammedAhmedHosein/steelgate/internal/update"
 	"github.com/MohammedAhmedHosein/steelgate/internal/version"
@@ -99,6 +100,15 @@ func runRollback(io IO, args []string) int {
 		return Fail(io, "%v", err)
 	}
 	self, _ = filepath.EvalSymlinks(self)
+	acrossRename := len(args) > 0 && args[0] == "--across-rename"
+	// Going back past the rename returns to ClaudeForge 0.2.x, which does not know Steelgate's agent
+	// names: under Steelgate's plugin its reviewers would lose their read-only rule. So that takes a
+	// deliberate flag, and Steelgate's plugin goes with it.
+	previous, _ := exec.Command(update.Previous(self), "--version").Output()
+	if strings.HasPrefix(strings.TrimSpace(string(previous)), "claudeforge ") && !acrossRename {
+		return Fail(io, "the previous version is %s, from before the rename to Steelgate. Going back to it removes Steelgate's plugin, so the guard is off until you install again. "+
+			"To fix forward instead, run `steelgate update`. To go back anyway, run `steelgate rollback --across-rename`.", strings.TrimSpace(string(previous)))
+	}
 	if err := update.Rollback(self); err != nil {
 		return Fail(io, "%v", err)
 	}
@@ -106,9 +116,12 @@ func runRollback(io IO, args []string) int {
 	p := term.New(io.Stdout, io.Getenv)
 	p.Step(term.Rewind, "Rolled back", "to %s", strings.TrimSpace(string(out)))
 	if strings.HasPrefix(strings.TrimSpace(string(out)), "claudeforge ") {
-		// Back before the rename: the old program reconnects its own plugin, and Steelgate's goes.
-		p.Hint("claudeforge install", "reconnect ClaudeForge's plugin")
-		p.Hint("claude plugin uninstall steelgate@steelgate", "remove Steelgate's plugin")
+		o := setup.Defaults(io.Getenv)
+		o.Out = io.Stdout
+		if err := o.RemovePlugin(); err != nil {
+			p.Step(term.Warn, "Plugin", "could not remove %s (%v): run `claude plugin uninstall %s`", setup.PluginID, err, setup.PluginID)
+		}
+		p.Step(term.Warn, "Guard", "off until a plugin is installed again; `steelgate update` returns to Steelgate")
 	} else {
 		p.Hint("steelgate install", "match the plugin to this version")
 	}

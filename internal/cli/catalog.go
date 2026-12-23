@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
-const catalogUsage = `usage: claudeforge catalog <command>
+const catalogUsage = `usage: steelgate catalog <command>
 
   status                         active version and counts
   search <words> [--restricted]  find skills for a task
@@ -26,7 +26,7 @@ const catalogUsage = `usage: claudeforge catalog <command>
   findings [--text]              why skills are quarantined
   online on|off|status           opt-in online search on skills.sh (off by default)
   search --online <words>        search skills.sh with 1 to 6 words (only when on)
-  show --online <owner/repo@skill>  read one after its audits and ClaudeForge's review
+  show --online <owner/repo@skill>  read one after its audits and Steelgate's review
   decide <id> approve|quarantine <reason>
                                  record a manual review for that exact content
   check                          is a newer release available?`
@@ -46,7 +46,7 @@ func runCatalog(io IO, args []string) int {
 	from := flags.String("from", "", "review a local copy of a release instead of downloading")
 	apply := flags.Bool("apply", false, "activate after a clean review")
 	text := flags.Bool("text", false, "print the matched lines")
-	online := flags.Bool("online", false, "search or read skills.sh instead (opt-in: `claudeforge catalog online on`; sends only the search words)")
+	online := flags.Bool("online", false, "search or read skills.sh instead (opt-in: `steelgate catalog online on`; sends only the search words)")
 	positional, err := Parse(flags, args)
 	if err != nil || len(positional) == 0 {
 		flags.Usage()
@@ -68,7 +68,7 @@ func runCatalog(io IO, args []string) int {
 	case "status":
 		active := c.Active()
 		if active == "" {
-			fmt.Fprintln(io.Stdout, "No catalog is active. Run `claudeforge catalog update --apply`.")
+			fmt.Fprintln(io.Stdout, "No catalog is active. Run `steelgate catalog update --apply`.")
 			return ExitOK
 		}
 		var counts, reviewed string
@@ -95,7 +95,7 @@ func runCatalog(io IO, args []string) int {
 		if len(native)+len(library) == 0 {
 			fmt.Fprintln(io.Stdout, "No match.")
 		}
-		fmt.Fprintln(io.Stdout, "\nNative skills: use the Skill tool. Catalog skills: claudeforge catalog show <id>")
+		fmt.Fprintln(io.Stdout, "\nNative skills: use the Skill tool. Catalog skills: steelgate catalog show <id>")
 	case "show":
 		if len(rest) != 1 {
 			flags.Usage()
@@ -139,7 +139,7 @@ func runCatalog(io IO, args []string) int {
 			}
 		}
 		if !*apply {
-			fmt.Fprintf(io.Stdout, "Not active yet. Activate with: claudeforge catalog apply %s\n", version)
+			fmt.Fprintf(io.Stdout, "Not active yet. Activate with: steelgate catalog apply %s\n", version)
 			return ExitOK
 		}
 		if err := c.Activate(version); err != nil {
@@ -206,7 +206,7 @@ func runCatalog(io IO, args []string) int {
 		if err := c.Decide(version, rest[0], rest[1], strings.Join(rest[2:], " ")); err != nil {
 			return Fail(io, "%v", err)
 		}
-		fmt.Fprintf(io.Stdout, "Recorded. It applies from the next review: claudeforge catalog update --tag <tag>\n")
+		fmt.Fprintf(io.Stdout, "Recorded. It applies from the next review: steelgate catalog update --tag <tag>\n")
 	case "check":
 		latest, err := c.LatestTag(ctx)
 		if err != nil {

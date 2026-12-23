@@ -1,4 +1,4 @@
-// Package cli dispatches claudeforge subcommands.
+// Package cli dispatches steelgate subcommands.
 package cli
 
 import (
@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 // IO is everything a command may touch outside its arguments, so tests can replace it.
@@ -55,11 +55,11 @@ func Main(args []string, io IO) int {
 	start, ok := commands["start"]
 	switch {
 	case len(args) == 0 && ok:
-		return start.Run(io, nil) // `claudeforge` starts Claude Code with ClaudeForge
+		return start.Run(io, nil) // `steelgate` starts Claude Code with Steelgate
 	case len(args) > 0 && args[0] == "--" && ok:
-		return start.Run(io, args[1:]) // `claudeforge -- "prompt"`
+		return start.Run(io, args[1:]) // `steelgate -- "prompt"`
 	case len(args) > 0 && strings.HasPrefix(args[0], "-") && !isOwnFlag(args[0]) && ok:
-		return start.Run(io, args) // `claudeforge --resume`, `--continue`, `--model opus` ...
+		return start.Run(io, args) // `steelgate --resume`, `--continue`, `--model opus` ...
 	case len(args) == 0:
 		usage(io.Stdout)
 		return ExitOK
@@ -78,11 +78,11 @@ func Main(args []string, io IO) int {
 			if err := os.Chdir(args[0]); err != nil {
 				return Fail(io, "cannot open %s: %v", args[0], err)
 			}
-			return start.Run(io, args[1:]) // `claudeforge ~/my-project [claude flags]`
+			return start.Run(io, args[1:]) // `steelgate ~/my-project [claude flags]`
 		}
 	}
 	if !ok {
-		fmt.Fprintf(io.Stderr, "claudeforge: unknown command %q (to start Claude Code with a prompt: claudeforge -- \"%s\")\n\n", args[0], strings.Join(args, " "))
+		fmt.Fprintf(io.Stderr, "steelgate: unknown command %q (to start Claude Code with a prompt: steelgate -- \"%s\")\n\n", args[0], strings.Join(args, " "))
 		usage(io.Stderr)
 		return ExitUsage
 	}
@@ -98,13 +98,13 @@ func isOwnFlag(a string) bool {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "ClaudeForge: an engineering framework for Claude Code.")
+	fmt.Fprintln(w, "Steelgate: an engineering framework for Claude Code.")
 	fmt.Fprintln(w, "\nUsage:")
-	fmt.Fprintln(w, "  claudeforge                     start Claude Code with ClaudeForge")
-	fmt.Fprintln(w, "  claudeforge <folder>            start it in that project folder")
-	fmt.Fprintln(w, "  claudeforge --resume [id]       resume a conversation (any claude flag passes through: --continue, --model ...)")
-	fmt.Fprintln(w, "  claudeforge -- \"<prompt>\"       start with a prompt")
-	fmt.Fprintln(w, "  claudeforge <command> [options]\n\nCommands:")
+	fmt.Fprintln(w, "  steelgate                     start Claude Code with Steelgate")
+	fmt.Fprintln(w, "  steelgate <folder>            start it in that project folder")
+	fmt.Fprintln(w, "  steelgate --resume [id]       resume a conversation (any claude flag passes through: --continue, --model ...)")
+	fmt.Fprintln(w, "  steelgate -- \"<prompt>\"       start with a prompt")
+	fmt.Fprintln(w, "  steelgate <command> [options]\n\nCommands:")
 	names := make([]string, 0, len(commands))
 	for name, c := range commands {
 		if !c.Hidden {
@@ -115,7 +115,7 @@ func usage(w io.Writer) {
 	for _, name := range names {
 		fmt.Fprintf(w, "  %-12s %s\n", name, commands[name].Summary)
 	}
-	fmt.Fprintln(w, "\nRun `claudeforge <command> -h` for a command's options.")
+	fmt.Fprintln(w, "\nRun `steelgate <command> -h` for a command's options.")
 }
 
 // Parse parses flags that may appear before, between or after positional arguments,
@@ -143,9 +143,9 @@ func Parse(flags *flag.FlagSet, args []string) ([]string, error) {
 func Fail(io IO, format string, args ...any) int {
 	msg := fmt.Sprintf(strings.TrimSuffix(format, "\n"), args...)
 	if p := term.New(io.Stderr, io.Getenv); p.Fancy {
-		fmt.Fprintf(io.Stderr, "  %s %s\n", p.Glyph(term.Fail), p.Paint(term.Red, "claudeforge: "+msg))
+		fmt.Fprintf(io.Stderr, "  %s %s\n", p.Glyph(term.Fail), p.Paint(term.Red, "steelgate: "+msg))
 		return ExitFailure
 	}
-	fmt.Fprintln(io.Stderr, "claudeforge: "+msg)
+	fmt.Fprintln(io.Stderr, "steelgate: "+msg)
 	return ExitFailure
 }

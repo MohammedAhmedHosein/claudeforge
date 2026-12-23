@@ -1,8 +1,8 @@
-// Package term styles what claudeforge prints for people: a logo, icons, colour and aligned steps.
+// Package term styles what steelgate prints for people: a logo, icons, colour and aligned steps.
 //
 // Styling is on only for a terminal. Output to a file or pipe stays plain text, and so does a
 // terminal with TERM=dumb. NO_COLOR keeps the icons and drops colour. Old Windows consoles get
-// colour-free text with simple markers because they cannot draw emoji. CLAUDEFORGE_STYLE=plain
+// colour-free text with simple markers because they cannot draw emoji. STEELGATE_STYLE=plain
 // or =fancy overrides the detection.
 package term
 
@@ -19,7 +19,7 @@ import (
 // Icon is an emoji with a plain-text stand-in.
 type Icon struct{ Emoji, Plain string }
 
-// Icons used across claudeforge. Each emoji is a single wide character (no variation selector),
+// Icons used across steelgate. Each emoji is a single wide character (no variation selector),
 // so columns stay aligned in every common terminal.
 var (
 	OK       = Icon{"✅", "ok"}
@@ -53,7 +53,7 @@ var (
 	Hammer   = Icon{"🔨", "-"}
 )
 
-// Colours from the ClaudeForge palette (xterm-256 codes): violet, cyan, emerald, amber, red.
+// Colours from the Steelgate palette (xterm-256 codes): violet, cyan, emerald, amber, red.
 const (
 	Violet  = "141"
 	Cyan    = "45"
@@ -77,7 +77,7 @@ func New(w io.Writer, getenv func(string) string) *Printer {
 		getenv = os.Getenv
 	}
 	p := &Printer{w: w}
-	switch getenv("CLAUDEFORGE_STYLE") {
+	switch getenv("STEELGATE_STYLE") {
 	case "plain":
 		return p
 	case "fancy":
@@ -133,20 +133,20 @@ func (p *Printer) Glyph(i Icon) string {
 	return i.Plain + " "
 }
 
-var logoClaude = [3]string{"╔═╗┬  ┌─┐┬ ┬┌┬┐┌─┐", "║  │  ├─┤│ │ ││├┤ ", "╚═╝┴─┘┴ ┴└─┘─┴┘└─┘"}
-var logoForge = [3]string{"╔═╗┌─┐┬─┐┌─┐┌─┐", "╠╣ │ │├┬┘│ ┬├┤ ", "╚  └─┘┴└─└─┘└─┘"}
+var logoSteel = [3]string{"╔═╗┌┬┐┌─┐┌─┐┬  ", "╚═╗ │ ├┤ ├┤ │  ", "╚═╝ ┴ └─┘└─┘┴─┘"}
+var logoGate = [3]string{"┌─┐┌─┐┌┬┐┌─┐", "│ ┬├─┤ │ ├┤ ", "└─┘┴ ┴ ┴ └─┘"}
 
-// Logo prints the ClaudeForge wordmark with a version and a tagline beside it. Plain output gets
+// Logo prints the Steelgate wordmark with a version and a tagline beside it. Plain output gets
 // a single title line instead.
 func (p *Printer) Logo(version, tagline string) {
 	if !p.Fancy {
-		fmt.Fprintf(p.w, "ClaudeForge %s: %s\n", version, tagline)
+		fmt.Fprintf(p.w, "Steelgate %s: %s\n", version, tagline)
 		return
 	}
 	side := [3]string{"", p.Bold(p.Paint(Cyan, version)), p.Dim(tagline)}
 	fmt.Fprintln(p.w)
-	for i := range logoClaude {
-		line := "  " + p.Paint(Violet, logoClaude[i]) + p.Paint(Cyan, logoForge[i])
+	for i := range logoSteel {
+		line := "  " + p.Paint(Violet, logoSteel[i]) + p.Paint(Cyan, logoGate[i])
 		if side[i] != "" {
 			line += "   " + side[i]
 		}

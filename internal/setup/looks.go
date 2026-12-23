@@ -4,25 +4,25 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/steelgate/internal/ojson"
+	"github.com/MohammedAhmedHosein/steelgate/internal/settings"
 )
 
 // SpinnerVerbs are added to Claude Code's own while it works.
 var SpinnerVerbs = []string{"Forging", "Tempering", "Hammering", "Annealing", "Quenching", "Smelting", "Riveting", "Polishing"}
 
-// Tips join Claude Code's spinner tips, under the "ClaudeForge" label.
+// Tips join Claude Code's spinner tips, under the "Steelgate" label.
 var Tips = []string{
-	"Run `claudeforge ui` in a second terminal to watch guard decisions, gates and sessions live.",
-	"Ask Claude to run the quality gate (`claudeforge gate run`) before calling work done.",
-	"`claudeforge --resume` picks up an earlier conversation; `claudeforge ~/some/project` opens a project.",
-	"`claudeforge catalog search <words>` finds a reviewed skill for anything the installed ones miss.",
+	"Run `steelgate ui` in a second terminal to watch guard decisions, gates and sessions live.",
+	"Ask Claude to run the quality gate (`steelgate gate run`) before calling work done.",
+	"`steelgate --resume` picks up an earlier conversation; `steelgate ~/some/project` opens a project.",
+	"`steelgate catalog search <words>` finds a reviewed skill for anything the installed ones miss.",
 	"Force-pushes to main, home-folder wipes and secret uploads are stopped by the guard before they run.",
 	"Long test and build output is shortened with every error kept; the full output is saved.",
-	"`claudeforge doctor` checks the whole setup in one go.",
+	"`steelgate doctor` checks the whole setup in one go.",
 }
 
-// Looks are the Claude Code settings that make ClaudeForge visible in a session: a status line,
+// Looks are the Claude Code settings that make Steelgate visible in a session: a status line,
 // spinner words and tips. They are added only where the user has none of their own (see
 // settings.Desired.Defaults), and uninstall removes them again.
 func Looks(noStatusLine, noSpinner bool) map[string]ojson.Value {
@@ -30,7 +30,7 @@ func Looks(noStatusLine, noSpinner bool) map[string]ojson.Value {
 	if !noStatusLine {
 		line := ojson.NewObject()
 		line.Set("type", "command")
-		line.Set("command", "claudeforge statusline")
+		line.Set("command", "steelgate statusline")
 		line.Set("padding", json.Number("0"))
 		out["statusLine"] = line
 	}
@@ -40,7 +40,7 @@ func Looks(noStatusLine, noSpinner bool) map[string]ojson.Value {
 		verbs.Set("verbs", list(SpinnerVerbs))
 		out["spinnerVerbs"] = verbs
 		tips := ojson.NewObject()
-		tips.Set("label", "ClaudeForge")
+		tips.Set("label", "Steelgate")
 		tips.Set("tips", list(Tips))
 		out["spinnerTipsOverride"] = tips
 	}

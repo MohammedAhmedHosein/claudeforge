@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func init() {

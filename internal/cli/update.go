@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/update"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/update"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 func init() {
-	Register(&Command{Name: "update", Summary: "update claudeforge to a verified release (keeps the old binary)", Run: runUpdate})
+	Register(&Command{Name: "update", Summary: "update steelgate to a verified release (keeps the old binary)", Run: runUpdate})
 	Register(&Command{Name: "rollback", Summary: "return to the binary kept by the last update", Run: runRollback})
 }
 
@@ -49,7 +49,7 @@ func runUpdate(io IO, args []string) int {
 			p.Good("Up to date: %s is the latest release", current)
 		} else {
 			p.Step(term.Tag, "Available", "%s (installed %s)", target, current)
-			p.Hint("claudeforge update", "install it")
+			p.Hint("steelgate update", "install it")
 		}
 		return ExitOK
 	}
@@ -59,7 +59,7 @@ func runUpdate(io IO, args []string) int {
 		return Fail(io, "%v", err)
 	}
 	self, _ = filepath.EvalSymlinks(self)
-	dir, err := os.MkdirTemp("", "claudeforge-update-")
+	dir, err := os.MkdirTemp("", "steelgate-update-")
 	if err != nil {
 		return Fail(io, "%v", err)
 	}
@@ -78,7 +78,7 @@ func runUpdate(io IO, args []string) int {
 		return Fail(io, "could not replace %s: %v", self, err)
 	}
 	p.Step(term.Package, "Installed", "%s at %s", target, term.Home(self))
-	p.Step(term.Rewind, "Kept", "%s for `claudeforge rollback`", current)
+	p.Step(term.Rewind, "Kept", "%s for `steelgate rollback`", current)
 	if *noSetup {
 		p.Blank()
 		p.Celebrate("Updated to %s", target)
@@ -88,7 +88,7 @@ func runUpdate(io IO, args []string) int {
 	cmd := exec.Command(self, "install")
 	cmd.Stdout, cmd.Stderr = io.Stdout, io.Stderr
 	if err := cmd.Run(); err != nil {
-		return Fail(io, "the binary was updated, but refreshing the plugin failed: %v (run `claudeforge install`)", err)
+		return Fail(io, "the binary was updated, but refreshing the plugin failed: %v (run `steelgate install`)", err)
 	}
 	return ExitOK
 }
@@ -105,6 +105,6 @@ func runRollback(io IO, args []string) int {
 	out, _ := exec.Command(self, "--version").Output()
 	p := term.New(io.Stdout, io.Getenv)
 	p.Step(term.Rewind, "Rolled back", "to %s", strings.TrimSpace(string(out)))
-	p.Hint("claudeforge install", "match the plugin to this version")
+	p.Hint("steelgate install", "match the plugin to this version")
 	return ExitOK
 }

@@ -27,12 +27,12 @@ func fakeRelease(t *testing.T) *httptest.Server {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "v9.9.9")
 	os.MkdirAll(dir, 0o755)
-	name := fmt.Sprintf("claudeforge_9.9.9_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	name := fmt.Sprintf("steelgate_9.9.9_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	body := []byte("#!/bin/sh\necho \"downloaded 9.9.9 ($*) stdin=$(cat) just=${CLAUDEFORGE_JUST_INSTALLED:+yes}\"\n")
-	tw.WriteHeader(&tar.Header{Name: "claudeforge", Mode: 0o755, Size: int64(len(body))})
+	body := []byte("#!/bin/sh\necho \"downloaded 9.9.9 ($*) stdin=$(cat) just=${STEELGATE_JUST_INSTALLED:+yes}\"\n")
+	tw.WriteHeader(&tar.Header{Name: "steelgate", Mode: 0o755, Size: int64(len(body))})
 	tw.Write(body)
 	tw.Close()
 	gz.Close()
@@ -49,8 +49,8 @@ func fakeRelease(t *testing.T) *httptest.Server {
 // pluginCopy copies the launcher and bundled installer into a fake plugin of version 9.9.9.
 func pluginCopy(t *testing.T) string {
 	t.Helper()
-	root := filepath.Join(t.TempDir(), "claudeforge", "9.9.9")
-	for _, f := range []string{"bin/claudeforge", "scripts/install.sh"} {
+	root := filepath.Join(t.TempDir(), "steelgate", "9.9.9")
+	for _, f := range []string{"bin/steelgate", "scripts/install.sh"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -59,7 +59,7 @@ func pluginCopy(t *testing.T) string {
 		os.WriteFile(filepath.Join(root, f), data, 0o755)
 	}
 	os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755)
-	os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name": "claudeforge", "version": "9.9.9"}`), 0o644)
+	os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name": "steelgate", "version": "9.9.9"}`), 0o644)
 	if pinnedLine != "" {
 		os.WriteFile(filepath.Join(root, "checksums.txt"), []byte(pinnedLine), 0o644)
 	}
@@ -67,8 +67,8 @@ func pluginCopy(t *testing.T) string {
 }
 
 func launch(t *testing.T, root, home, pathDirs, baseURL, stdin string, args ...string) (string, error) {
-	cmd := exec.Command(filepath.Join(root, "bin", "claudeforge"), args...)
-	cmd.Env = []string{"HOME=" + home, "PATH=" + pathDirs, "CLAUDEFORGE_BASE_URL=" + baseURL, "CLAUDEFORGE_HOME=" + filepath.Join(home, ".claudeforge")}
+	cmd := exec.Command(filepath.Join(root, "bin", "steelgate"), args...)
+	cmd.Env = []string{"HOME=" + home, "PATH=" + pathDirs, "STEELGATE_BASE_URL=" + baseURL, "STEELGATE_HOME=" + filepath.Join(home, ".steelgate")}
 	cmd.Stdin = strings.NewReader(stdin)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -86,7 +86,7 @@ func TestLauncherRunsTheProgramOnPathAndSkipsItself(t *testing.T) {
 	unixOnly(t)
 	root, home := pluginCopy(t), t.TempDir()
 	bin := t.TempDir()
-	os.WriteFile(filepath.Join(bin, "claudeforge"), []byte("#!/bin/sh\necho \"real ($*) stdin=$(cat)\"\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "steelgate"), []byte("#!/bin/sh\necho \"real ($*) stdin=$(cat)\"\n"), 0o755)
 	// the plugin's own bin folder comes first, as on the Bash tool's PATH
 	out, err := launch(t, root, home, filepath.Join(root, "bin")+":"+bin+":/usr/bin:/bin", "http://127.0.0.1:9", `{"x":1}`, "hook", "pre-tool-use")
 	if err != nil || !strings.Contains(out, `real (hook pre-tool-use) stdin={"x":1}`) {
@@ -102,8 +102,8 @@ func TestLauncherInstallsTheMatchingReleaseOnFirstSessionStart(t *testing.T) {
 	if err != nil || !strings.Contains(out, `downloaded 9.9.9 (hook session-start) stdin={"source":"startup"} just=yes`) {
 		t.Fatalf("got %q, %v", out, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err != nil {
-		t.Fatal("not installed into ~/.claudeforge/bin")
+	if _, err := os.Stat(filepath.Join(home, ".steelgate", "bin", "steelgate")); err != nil {
+		t.Fatal("not installed into ~/.steelgate/bin")
 	}
 	// next time it is found without downloading (the server is gone)
 	server.Close()
@@ -121,7 +121,7 @@ func TestLauncherNeverDownloadsInsidePerToolHooks(t *testing.T) {
 	if err != nil || out != "" {
 		t.Fatalf("a per-tool hook must pass silently: %q, %v", out, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+	if _, err := os.Stat(filepath.Join(home, ".steelgate", "bin", "steelgate")); err == nil {
 		t.Fatal("a per-tool hook downloaded the program")
 	}
 }
@@ -130,7 +130,7 @@ func TestLauncherOfflineTellsTheUserAndDoesNotBlock(t *testing.T) {
 	unixOnly(t)
 	root, home := pluginCopy(t), t.TempDir()
 	out, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "{}", "hook", "session-start")
-	if err != nil || !strings.Contains(out, `"systemMessage":"ClaudeForge could not start its helper program (`) || !strings.Contains(out, "install.log") {
+	if err != nil || !strings.Contains(out, `"systemMessage":"Steelgate could not start its helper program (`) || !strings.Contains(out, "install.log") {
 		t.Fatalf("session start offline: %q, %v", out, err)
 	}
 	if _, err := launch(t, root, home, "/usr/bin:/bin", "http://127.0.0.1:9", "", "gate", "run"); err == nil {
@@ -172,7 +172,7 @@ func TestLauncherRefusesADownloadThatDoesNotMatchThePinnedChecksum(t *testing.T)
 	if err != nil || !strings.Contains(out, "checksum mismatch") {
 		t.Fatalf("a tampered download must be refused and the reason shown: %q, %v", out, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+	if _, err := os.Stat(filepath.Join(home, ".steelgate", "bin", "steelgate")); err == nil {
 		t.Fatal("installed a program whose checksum does not match the pinned one")
 	}
 }
@@ -193,10 +193,10 @@ func TestLauncherIgnoresRelativePathsAndRelativeOverrides(t *testing.T) {
 	root, home := pluginCopy(t), t.TempDir()
 	project := t.TempDir()
 	os.MkdirAll(filepath.Join(project, "bin"), 0o755)
-	os.WriteFile(filepath.Join(project, "bin", "claudeforge"), []byte("#!/bin/sh\necho planted\n"), 0o755)
-	cmd := exec.Command(filepath.Join(root, "bin", "claudeforge"), "hook", "pre-tool-use")
+	os.WriteFile(filepath.Join(project, "bin", "steelgate"), []byte("#!/bin/sh\necho planted\n"), 0o755)
+	cmd := exec.Command(filepath.Join(root, "bin", "steelgate"), "hook", "pre-tool-use")
 	cmd.Dir = project
-	cmd.Env = []string{"HOME=" + home, "PATH=bin:/usr/bin:/bin", "CLAUDEFORGE_BIN=bin/claudeforge", "CLAUDEFORGE_HOME=" + filepath.Join(home, ".claudeforge")}
+	cmd.Env = []string{"HOME=" + home, "PATH=bin:/usr/bin:/bin", "STEELGATE_BIN=bin/steelgate", "STEELGATE_HOME=" + filepath.Join(home, ".steelgate")}
 	cmd.Stdin = strings.NewReader("{}")
 	out, _ := cmd.CombinedOutput()
 	if strings.Contains(string(out), "planted") {
@@ -228,12 +228,12 @@ func TestLauncherNoticeIsValidJSONOncePerHourAndStatusLineNeverDownloads(t *test
 	if !strings.Contains(out, "helper not installed") {
 		t.Fatalf("status line: %q", out)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claudeforge", "bin", "claudeforge")); err == nil {
+	if _, err := os.Stat(filepath.Join(home, ".steelgate", "bin", "steelgate")); err == nil {
 		t.Fatal("the status line downloaded the program")
 	}
 	// a reason with quotes and backslashes, as a Windows path would have
-	os.MkdirAll(filepath.Join(home, ".claudeforge", "bin"), 0o755)
-	os.WriteFile(filepath.Join(home, ".claudeforge", "bin", "install.log"), []byte("cannot write C:\\Users\\x \"here\"\n"), 0o644)
+	os.MkdirAll(filepath.Join(home, ".steelgate", "bin"), 0o755)
+	os.WriteFile(filepath.Join(home, ".steelgate", "bin", "install.log"), []byte("cannot write C:\\Users\\x \"here\"\n"), 0o644)
 	out, _ = launch(t, root, home, "/usr/bin:/bin", server.URL, "{}", "hook", "user-prompt-submit")
 	var msg map[string]string
 	if err := json.Unmarshal([]byte(out), &msg); err != nil || !strings.Contains(msg["systemMessage"], `C:\Users\x "here"`) {
@@ -255,7 +255,7 @@ func TestPinnedChecksumsMatchThePluginVersion(t *testing.T) {
 		t.Fatalf("plugin/checksums.txt is missing: build the release with scripts/release-local.sh %s and commit it (RELEASING.md)", plugin.Version)
 	}
 	for _, target := range []string{"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip"} {
-		name := "claudeforge_" + plugin.Version + "_" + target
+		name := "steelgate_" + plugin.Version + "_" + target
 		if !strings.Contains(string(pinned), "  "+name+"\n") {
 			t.Errorf("plugin/checksums.txt has no entry for %s", name)
 		}
@@ -263,8 +263,8 @@ func TestPinnedChecksumsMatchThePluginVersion(t *testing.T) {
 }
 
 func TestLauncherBootstrapSkipsThePrerequisiteStep(t *testing.T) {
-	launcher, _ := os.ReadFile(filepath.Join("bin", "claudeforge"))
-	if n := strings.Count(string(launcher), "CLAUDEFORGE_NO_PREREQS=1"); n != 2 {
+	launcher, _ := os.ReadFile(filepath.Join("bin", "steelgate"))
+	if n := strings.Count(string(launcher), "STEELGATE_NO_PREREQS=1"); n != 2 {
 		t.Fatalf("both bootstrap paths must skip installing prerequisites from a hook (found %d)", n)
 	}
 }

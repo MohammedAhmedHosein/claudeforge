@@ -6,15 +6,15 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/shell"
+	"github.com/MohammedAhmedHosein/steelgate/internal/shell"
 )
 
-// Reviewers are the plugin agents that must stay read-only (agent_type is "claudeforge:<name>").
+// Reviewers are the plugin agents that must stay read-only (agent_type is "steelgate:<name>").
 var Reviewers = []string{"architect", "security-reviewer", "performance-engineer", "code-reviewer", "production-readiness"}
 
 // IsReviewer reports whether an agent_type belongs to a read-only agent.
 func IsReviewer(agentType string) bool {
-	name := strings.TrimPrefix(agentType, "claudeforge:")
+	name := strings.TrimPrefix(agentType, "steelgate:")
 	for _, r := range Reviewers {
 		if name == r {
 			return true
@@ -118,7 +118,7 @@ func allowed(program string, args []string, temps map[string]bool) bool {
 			return false
 		}
 		return gitRead[action] && !strings.Contains(rest, "--output") && !strings.Contains(rest, "--ext-diff") && !regexp.MustCompile(`(^| )-c `).MatchString(rest)
-	case "claudeforge":
+	case "steelgate":
 		if len(args) == 0 {
 			return false
 		}

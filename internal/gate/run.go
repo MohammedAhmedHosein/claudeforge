@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/compress"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/secrets"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/compress"
+	"github.com/MohammedAhmedHosein/steelgate/internal/secrets"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // Run is one executed command.

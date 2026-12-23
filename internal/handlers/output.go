@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/compress"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/compress"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func init() {

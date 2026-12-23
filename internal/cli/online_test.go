@@ -42,7 +42,7 @@ func TestOnlineSearchIsOptIn(t *testing.T) {
 	run := func(args ...string) (int, string) {
 		var out, errOut bytes.Buffer
 		code := Main(args, IO{Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
-			return map[string]string{"CLAUDEFORGE_HOME": home, "CLAUDEFORGE_SKILLS_URL": server.URL}[k]
+			return map[string]string{"STEELGATE_HOME": home, "STEELGATE_SKILLS_URL": server.URL}[k]
 		}})
 		return code, out.String() + errOut.String()
 	}
@@ -83,7 +83,7 @@ func TestOnlineSearchIsOptIn(t *testing.T) {
 func TestOnlineURLMustBeSecure(t *testing.T) {
 	for base, ok := range map[string]bool{"http://example.com": false, "http://localhost:80@evil.example/": false, "http://127.0.0.1:80@evil.example": false,
 		"https://user:pw@skills.example": false, "https://mirror.example": true, "http://127.0.0.1:8080": true, "http://localhost:9": true} {
-		_, _, err := onlineClient(IO{Getenv: func(k string) string { return map[string]string{"CLAUDEFORGE_SKILLS_URL": base}[k] }})
+		_, _, err := onlineClient(IO{Getenv: func(k string) string { return map[string]string{"STEELGATE_SKILLS_URL": base}[k] }})
 		if (err == nil) != ok {
 			t.Errorf("%s: accepted=%v, want %v", base, err == nil, ok)
 		}

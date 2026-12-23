@@ -14,10 +14,10 @@ func TestDirectories(t *testing.T) {
 	if got := ClaudeDir(vars(map[string]string{"HOME": "/h", "CLAUDE_CONFIG_DIR": "/c"})); got != "/c" {
 		t.Fatal(got)
 	}
-	if got := ForgeHome(vars(map[string]string{"USERPROFILE": `C:\u`})); got != filepath.Join(`C:\u`, ".claudeforge") {
+	if got := ForgeHome(vars(map[string]string{"USERPROFILE": `C:\u`})); got != filepath.Join(`C:\u`, ".steelgate") {
 		t.Fatal(got)
 	}
-	if got := ForgeHome(vars(map[string]string{"HOME": "/h", "CLAUDEFORGE_HOME": "/f"})); got != "/f" {
+	if got := ForgeHome(vars(map[string]string{"HOME": "/h", "STEELGATE_HOME": "/f"})); got != "/f" {
 		t.Fatal(got)
 	}
 }

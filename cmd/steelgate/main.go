@@ -1,10 +1,10 @@
-// Command claudeforge is the ClaudeForge CLI and hook handler.
+// Command steelgate is the Steelgate CLI and hook handler.
 package main
 
 import (
 	"os"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/cli"
+	"github.com/MohammedAhmedHosein/steelgate/internal/cli"
 )
 
 func main() {

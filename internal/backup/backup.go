@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
+	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
 )
 
 // Entry is one saved item: its name inside the backup and where it came from.
@@ -168,7 +168,7 @@ func List(root string) []*Info {
 	return out
 }
 
-// Defaults are the files ClaudeForge can change: Claude Code's settings and plugin registries, and its own manifest.
+// Defaults are the files Steelgate can change: Claude Code's settings and plugin registries, and its own manifest.
 func Defaults(claudeDir, forgeHome string) map[string]string {
 	return map[string]string{
 		"claude/settings.json":                   filepath.Join(claudeDir, "settings.json"),

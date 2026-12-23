@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The ClaudeForge palette, shared with the logo, installers and GitHub profile.
+// The Steelgate palette, shared with the logo, installers and GitHub profile.
 var (
 	violet  = lipgloss.Color("#A78BFA")
 	violet2 = lipgloss.Color("#7C3AED")

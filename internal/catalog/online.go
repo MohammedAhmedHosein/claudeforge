@@ -15,12 +15,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
 // Online is an opt-in second source of skills: the public skills.sh index. Only the search words
 // a person or Claude types are sent; nothing is installed. A skill is read after skills.sh's own
-// security audits and ClaudeForge's static review (ScanSkill) both pass.
+// security audits and Steelgate's static review (ScanSkill) both pass.
 type Online struct {
 	Base string       // default https://skills.sh
 	HTTP *http.Client // default: 15 second timeout
@@ -96,7 +96,7 @@ func (o *Online) get(ctx context.Context, path string, into any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "claudeforge")
+	req.Header.Set("User-Agent", "steelgate")
 	resp, err := o.client().Do(req)
 	if err != nil {
 		var urlErr *url.Error
@@ -118,7 +118,7 @@ func (o *Online) get(ctx context.Context, path string, into any) error {
 		return err
 	}
 	if len(body) > maxResponse {
-		return fmt.Errorf("skills.sh sent more than ClaudeForge reviews (%d MB)", maxResponse>>20)
+		return fmt.Errorf("skills.sh sent more than Steelgate reviews (%d MB)", maxResponse>>20)
 	}
 	return json.Unmarshal(body, into)
 }
@@ -225,7 +225,7 @@ func (o *Online) Fetch(ctx context.Context, h OnlineHit) (*OnlineSkill, error) {
 		s.Problems = append(s.Problems, "skills.sh has published no security audit for this skill")
 	}
 	if len(s.Audits) > 32 {
-		s.Problems = append(s.Problems, fmt.Sprintf("skills.sh sent %d audits, more than ClaudeForge checks (32)", len(s.Audits)))
+		s.Problems = append(s.Problems, fmt.Sprintf("skills.sh sent %d audits, more than Steelgate checks (32)", len(s.Audits)))
 		return s, nil
 	}
 	for _, a := range s.Audits {
@@ -237,7 +237,7 @@ func (o *Online) Fetch(ctx context.Context, h OnlineHit) (*OnlineSkill, error) {
 			if len(s.Cautions) < 8 {
 				s.Cautions = append(s.Cautions, label)
 			}
-		default: // fail, high or critical risk, or anything ClaudeForge does not recognise
+		default: // fail, high or critical risk, or anything Steelgate does not recognise
 			s.Problems = append(s.Problems, label)
 		}
 	}
@@ -255,14 +255,14 @@ func (o *Online) Fetch(ctx context.Context, h OnlineHit) (*OnlineSkill, error) {
 		return nil, err
 	}
 	if len(download.Files) > onlineMaxFiles {
-		return nil, fmt.Errorf("%s has %d files, more than ClaudeForge reviews (%d)", h.Ref(), len(download.Files), onlineMaxFiles)
+		return nil, fmt.Errorf("%s has %d files, more than Steelgate reviews (%d)", h.Ref(), len(download.Files), onlineMaxFiles)
 	}
-	dir, err := os.MkdirTemp("", "claudeforge-online-")
+	dir, err := os.MkdirTemp("", "steelgate-online-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	// Third-party file names are never repeated in what ClaudeForge prints: a name can carry
+	// Third-party file names are never repeated in what Steelgate prints: a name can carry
 	// instructions too, so refusals give counts and rule names only.
 	total, seen, skillFiles, badNames, caseTwins, unwritten := 0, map[string]bool{}, 0, 0, 0, 0
 	var texts, binaries []string
@@ -278,7 +278,7 @@ func (o *Online) Fetch(ctx context.Context, h OnlineHit) (*OnlineSkill, error) {
 		}
 		seen[folded] = true
 		if total += len(f.Contents); total > onlineMaxBytes {
-			return nil, fmt.Errorf("%s is larger than ClaudeForge reviews (%d bytes)", h.Ref(), onlineMaxBytes)
+			return nil, fmt.Errorf("%s is larger than Steelgate reviews (%d bytes)", h.Ref(), onlineMaxBytes)
 		}
 		contents, text := f.Contents, reviewText(f.Contents)
 		if !binaryFile(f.Path) {
@@ -309,10 +309,10 @@ func (o *Online) Fetch(ctx context.Context, h OnlineHit) (*OnlineSkill, error) {
 		s.Problems = append(s.Problems, "the skill runs a file named like an image or binary")
 	}
 	if badNames > 0 {
-		s.Problems = append(s.Problems, fmt.Sprintf("%d file names ClaudeForge does not accept", badNames))
+		s.Problems = append(s.Problems, fmt.Sprintf("%d file names Steelgate does not accept", badNames))
 	}
 	if unwritten > 0 {
-		s.Problems = append(s.Problems, fmt.Sprintf("%d files ClaudeForge could not write for review (a name clashes with a folder, or the disk is full)", unwritten))
+		s.Problems = append(s.Problems, fmt.Sprintf("%d files Steelgate could not write for review (a name clashes with a folder, or the disk is full)", unwritten))
 	}
 	if caseTwins > 0 {
 		s.Problems = append(s.Problems, fmt.Sprintf("%d files whose names differ only in letter case", caseTwins))
@@ -351,7 +351,7 @@ func runsBinary(texts, binaries []string) bool {
 	return false
 }
 
-// reviewText is a text file as ClaudeForge reviews and shows it: without control, format and
+// reviewText is a text file as Steelgate reviews and shows it: without control, format and
 // other invisible characters, with unusual spaces made plain, without a byte-order mark.
 func reviewText(raw string) string {
 	text := strings.Map(func(r rune) rune {
@@ -432,7 +432,7 @@ func plainSpaces(text string) string {
 
 var auditProviders = map[string]bool{"Gen Agent Trust Hub": true, "Socket": true, "Snyk": true, "Runlayer": true, "ZeroLeaks": true}
 
-// AuditName is an audit provider's name as ClaudeForge prints it: the providers skills.sh is known
+// AuditName is an audit provider's name as Steelgate prints it: the providers skills.sh is known
 // to publish by name, anything else as "another provider", so the server's text stays out.
 func AuditName(provider string) string {
 	if auditProviders[provider] {

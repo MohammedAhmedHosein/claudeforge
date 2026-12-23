@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
-const gateUsage = `usage: claudeforge gate <detect|baseline|run|attest|report> [options]
+const gateUsage = `usage: steelgate gate <detect|baseline|run|attest|report> [options]
 
   detect                   the project's own build, type, lint and test commands
   baseline                 record failures that exist before a change
@@ -120,7 +120,7 @@ func runGate(io IO, args []string) int {
 	case "attest", "report":
 		r := gate.Last(db, root)
 		if r == nil {
-			fmt.Fprintln(io.Stdout, "No current result: run `claudeforge gate run` (the code changed since the last run, or it never ran).")
+			fmt.Fprintln(io.Stdout, "No current result: run `steelgate gate run` (the code changed since the last run, or it never ran).")
 			return ExitUnverified - 1
 		}
 		if positional[0] == "attest" {
@@ -202,7 +202,7 @@ func show(io IO, root string, r *gate.Result, asJSON bool) int {
 			p.Bad("PRODUCTION-READY: NO. Failed: %s", strings.Join(failed, ", "))
 		case 2:
 			p.Warn("PRODUCTION-READY: NO. Not verified: %s", strings.Join(unknown, ", "))
-			p.Note("Reviews clear these: ask Claude to run the reviewer agents, which record results with `claudeforge gate attest`.")
+			p.Note("Reviews clear these: ask Claude to run the reviewer agents, which record results with `steelgate gate attest`.")
 		default:
 			p.Celebrate("PRODUCTION-READY: YES")
 		}

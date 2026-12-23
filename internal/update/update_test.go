@@ -23,13 +23,13 @@ func release(t *testing.T, tamper bool) Source {
 	var buf bytes.Buffer
 	if runtime.GOOS == "windows" {
 		z := zip.NewWriter(&buf)
-		w, _ := z.Create("claudeforge.exe")
+		w, _ := z.Create("steelgate.exe")
 		w.Write([]byte("new binary"))
 		z.Close()
 	} else {
 		gz := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(gz)
-		for _, f := range []struct{ name, body string }{{"../evil", "x"}, {"README.md", "docs"}, {"claudeforge", "new binary"}} {
+		for _, f := range []struct{ name, body string }{{"../evil", "x"}, {"README.md", "docs"}, {"steelgate", "new binary"}} {
 			tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body)), Typeflag: tar.TypeReg})
 			tw.Write([]byte(f.body))
 		}
@@ -62,7 +62,7 @@ func TestFetchReplaceAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(t.TempDir(), "claudeforge")
+	target := filepath.Join(t.TempDir(), "steelgate")
 	os.WriteFile(target, []byte("old binary"), 0o755)
 	if err := Replace(target, binary); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestTamperedArchiveAndBadTagAreRefused(t *testing.T) {
 	if _, _, err := Fetch(context.Background(), s, "latest;rm -rf", t.TempDir()); err == nil {
 		t.Fatal("bad tag accepted")
 	}
-	if err := Rollback(filepath.Join(t.TempDir(), "claudeforge")); err == nil {
+	if err := Rollback(filepath.Join(t.TempDir(), "steelgate")); err == nil {
 		t.Fatal("rollback without a previous version succeeded")
 	}
 }

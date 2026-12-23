@@ -103,7 +103,7 @@ var Events = map[string]string{
 func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome string, getenv func(string) string) int {
 	name, known := Events[event]
 	if !known {
-		fmt.Fprintf(stderr, "claudeforge hook: unknown event %q\n", event)
+		fmt.Fprintf(stderr, "steelgate hook: unknown event %q\n", event)
 		return 2
 	}
 	ctx := &Context{Event: event, ForgeHome: forgeHome, Getenv: getenv, Now: time.Now, Started: time.Now()}
@@ -143,7 +143,7 @@ func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome stri
 		}()
 	}
 	if len(failures) > 0 {
-		fmt.Fprintf(stderr, "claudeforge %s: %s\n", event, strings.Join(failures, "; "))
+		fmt.Fprintf(stderr, "steelgate %s: %s\n", event, strings.Join(failures, "; "))
 		return 1
 	}
 	return 0
@@ -215,11 +215,11 @@ func merge(event string, results []*Result) map[string]any {
 
 func fail(ctx *Context, stderr io.Writer, what string, err error) int {
 	logError(ctx, what, err)
-	fmt.Fprintf(stderr, "claudeforge %s: could not %s: %v\n", ctx.Event, what, err)
+	fmt.Fprintf(stderr, "steelgate %s: could not %s: %v\n", ctx.Event, what, err)
 	return 1
 }
 
-// logError appends to ~/.claudeforge/logs/hook-errors.log; logging problems are ignored on purpose.
+// logError appends to ~/.steelgate/logs/hook-errors.log; logging problems are ignored on purpose.
 func logError(ctx *Context, where string, err error) {
 	dir := filepath.Join(ctx.ForgeHome, "logs")
 	if os.MkdirAll(dir, 0o700) != nil {

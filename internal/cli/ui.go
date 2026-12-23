@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/analytics"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/tui"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/analytics"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/tui"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 func init() {
@@ -322,11 +322,11 @@ func (d *dashboard) resume(s tui.Session) *exec.Cmd {
 			break
 		}
 	}
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_LAUNCHED=1")
+	cmd.Env = append(os.Environ(), "STEELGATE_LAUNCHED=1")
 	return cmd
 }
 
-// self runs a claudeforge command, then waits for enter so its output can be read before the
+// self runs a steelgate command, then waits for enter so its output can be read before the
 // dashboard comes back.
 func (d *dashboard) self(dir string, args ...string) *exec.Cmd {
 	path := self()
@@ -340,6 +340,6 @@ func (d *dashboard) self(dir string, args ...string) *exec.Cmd {
 	if dir != "" {
 		cmd.Dir = filepath.Clean(dir)
 	}
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_STYLE=fancy")
+	cmd.Env = append(os.Environ(), "STEELGATE_STYLE=fancy")
 	return cmd
 }

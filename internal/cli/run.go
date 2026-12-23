@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/compress"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/compress"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func init() {
@@ -22,7 +22,7 @@ func runCommand(io IO, args []string) int {
 		args = args[1:]
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(io.Stderr, "usage: claudeforge run -- <command> [args...]")
+		fmt.Fprintln(io.Stderr, "usage: steelgate run -- <command> [args...]")
 		return ExitUsage
 	}
 	var cmd *exec.Cmd

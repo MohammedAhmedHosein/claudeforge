@@ -1,4 +1,4 @@
-// Package settings merges ClaudeForge's entries into Claude Code's settings.json and takes them
+// Package settings merges Steelgate's entries into Claude Code's settings.json and takes them
 // out again, touching nothing else. Every change is described by a Change, which is saved in the
 // install manifest so a later uninstall removes exactly what was added.
 package settings
@@ -10,11 +10,11 @@ import (
 	"os"
 	"sort"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
+	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
+	"github.com/MohammedAhmedHosein/steelgate/internal/ojson"
 )
 
-// Desired is what ClaudeForge wants present.
+// Desired is what Steelgate wants present.
 type Desired struct {
 	Permissions map[string][]string    // "allow", "ask", "deny" -> rules
 	Values      map[string]ojson.Value // top-level keys, for example skillListingBudgetFraction
@@ -125,7 +125,7 @@ func Apply(doc *ojson.Object, want Desired, prev *Change) (*Change, error) {
 			return nil, err
 		}
 		if current, taken := doc.Get(key); taken {
-			// A value identical to ClaudeForge's own is ClaudeForge's (left by a rollback to a
+			// A value identical to Steelgate's own is Steelgate's (left by a rollback to a
 			// version that could not track it), so it is claimed again; anything else is the user's.
 			have, _ := ojson.Marshal(current)
 			if string(trim(have)) == string(trim(data)) {

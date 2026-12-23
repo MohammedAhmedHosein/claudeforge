@@ -1,4 +1,4 @@
-// Package guard is ClaudeForge's deterministic safety policy for shell commands and file writes.
+// Package guard is Steelgate's deterministic safety policy for shell commands and file writes.
 //
 // "deny" is for actions never acceptable from an agent (wiping a home folder, force-pushing a
 // protected branch, sending a secrets file). "ask" is for high-risk actions the user may want
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/secrets"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/shell"
+	"github.com/MohammedAhmedHosein/steelgate/internal/secrets"
+	"github.com/MohammedAhmedHosein/steelgate/internal/shell"
 )
 
 // Verdict is the guard's answer; an empty Decision means the command is fine.
@@ -112,11 +112,11 @@ func inspect(command, cwd string, depth int) Verdict {
 	var before []string
 	for _, seg := range shell.Segments(flat) {
 		c := shell.Unwrap(seg.Argv, isTool)
-		// Case-insensitive file systems (macOS, Windows) run GIT or claudeforge.EXE as git and
-		// claudeforge, so names are compared in lower case.
+		// Case-insensitive file systems (macOS, Windows) run GIT or steelgate.EXE as git and
+		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
-		if c.Program == "claudeforge" && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
+		if c.Program == "steelgate" && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
 			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
 		}
 		if seg.Op == "|" {
@@ -261,13 +261,13 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if program == "export" || program == "declare" || program == "typeset" || program == "setx" {
 		for _, a := range args {
-			if n := strings.ToUpper(a); strings.HasPrefix(n, "CLAUDEFORGE_HOME") || strings.HasPrefix(n, "CLAUDEFORGE_SKILLS_URL") {
-				return Verdict{"ask", "it moves ClaudeForge's settings or skill server for the commands that follow"}
+			if n := strings.ToUpper(a); strings.HasPrefix(n, "STEELGATE_HOME") || strings.HasPrefix(n, "STEELGATE_SKILLS_URL") {
+				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
 			}
 		}
 	}
-	if name == "claudeforge" {
-		if reason := claudeforgeAsk(args, c.Assignments); reason != "" {
+	if name == "steelgate" {
+		if reason := steelgateAsk(args, c.Assignments); reason != "" {
 			return Verdict{"ask", "it " + reason}
 		}
 		return Verdict{}
@@ -723,7 +723,7 @@ func fedByXargs(argv []string) bool {
 		switch strings.TrimSuffix(strings.ToLower(filepath.Base(a)), ".exe") {
 		case "xargs", "parallel":
 			return true
-		case "claudeforge":
+		case "steelgate":
 			return false
 		}
 	}

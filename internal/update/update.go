@@ -1,4 +1,4 @@
-// Package update replaces the claudeforge binary with a verified release and can roll it back.
+// Package update replaces the steelgate binary with a verified release and can roll it back.
 package update
 
 import (
@@ -23,7 +23,7 @@ import (
 )
 
 // Repo hosts the releases.
-const Repo = "MohammedAhmedHosein/claudeforge"
+const Repo = "MohammedAhmedHosein/steelgate"
 
 // Source says where releases come from; both URLs can be overridden for mirrors and tests.
 type Source struct {
@@ -31,13 +31,13 @@ type Source struct {
 	Base string // <Base>/<tag>/<file>
 }
 
-// DefaultSource reads CLAUDEFORGE_API_URL and CLAUDEFORGE_BASE_URL, falling back to GitHub.
+// DefaultSource reads STEELGATE_API_URL and STEELGATE_BASE_URL, falling back to GitHub.
 func DefaultSource(getenv func(string) string) Source {
 	s := Source{API: "https://api.github.com/repos/" + Repo + "/releases/latest", Base: "https://github.com/" + Repo + "/releases/download"}
-	if v := getenv("CLAUDEFORGE_API_URL"); v != "" {
+	if v := getenv("STEELGATE_API_URL"); v != "" {
 		s.API = v
 	}
-	if v := getenv("CLAUDEFORGE_BASE_URL"); v != "" {
+	if v := getenv("STEELGATE_BASE_URL"); v != "" {
 		s.Base = v
 	}
 	return s
@@ -52,7 +52,7 @@ func get(ctx context.Context, url string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "claudeforge-update")
+	req.Header.Set("User-Agent", "steelgate-update")
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -86,7 +86,7 @@ func ArchiveName(tag, goos, goarch string) string {
 	if goos == "windows" {
 		ext = ".zip"
 	}
-	return fmt.Sprintf("claudeforge_%s_%s_%s%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
+	return fmt.Sprintf("steelgate_%s_%s_%s%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
 }
 
 // Fetch downloads and verifies the archive for this platform into dir and returns the extracted binary.
@@ -171,11 +171,11 @@ func verifySignature(ctx context.Context, s Source, tag, dir, sums string) error
 	return nil
 }
 
-// Extract pulls only the claudeforge binary out of a tar.gz or zip archive.
+// Extract pulls only the steelgate binary out of a tar.gz or zip archive.
 func Extract(archive, dir string) (string, error) {
-	want := "claudeforge"
+	want := "steelgate"
 	if strings.HasSuffix(archive, ".zip") {
-		want = "claudeforge.exe"
+		want = "steelgate.exe"
 	}
 	target := filepath.Join(dir, "extracted-"+want)
 	write := func(r io.Reader) error {
@@ -235,7 +235,7 @@ func Extract(archive, dir string) (string, error) {
 func Previous(target string) string { return target + ".previous" }
 
 // Replace installs newBinary at target, keeping the current one for Rollback. Renaming a running
-// executable is allowed on every supported system, so the swap works while claudeforge runs.
+// executable is allowed on every supported system, so the swap works while steelgate runs.
 func Replace(target, newBinary string) error {
 	staged := target + ".new"
 	if err := copyFile(newBinary, staged); err != nil {

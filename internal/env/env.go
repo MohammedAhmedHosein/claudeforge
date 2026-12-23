@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// MinClaude is the oldest Claude Code version whose hook and plugin features ClaudeForge relies on
+// MinClaude is the oldest Claude Code version whose hook and plugin features Steelgate relies on
 // (exec-form hooks, agent_type in hook input, updatedToolOutput, plugin validate --strict).
 // Development and tests used 2.1.353.
 const MinClaude = "2.1.300"
@@ -40,12 +40,12 @@ func ClaudeDir(getenv Getenv) string {
 	return filepath.Join(home(getenv), ".claude")
 }
 
-// ForgeHome is ClaudeForge's own data folder: $CLAUDEFORGE_HOME or ~/.claudeforge.
+// ForgeHome is Steelgate's own data folder: $STEELGATE_HOME or ~/.steelgate.
 func ForgeHome(getenv Getenv) string {
-	if dir := getenv("CLAUDEFORGE_HOME"); dir != "" {
+	if dir := getenv("STEELGATE_HOME"); dir != "" {
 		return dir
 	}
-	return filepath.Join(home(getenv), ".claudeforge")
+	return filepath.Join(home(getenv), ".steelgate")
 }
 
 func home(getenv Getenv) string {
@@ -64,7 +64,7 @@ var OptionalTools = []string{"git", "gh", "cosign", "rtk", "graphify", "typescri
 // Detect gathers the report. It never fails; missing things are empty.
 func Detect(getenv Getenv) Report {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, ClaudeDir: ClaudeDir(getenv), ForgeHome: ForgeHome(getenv), Tools: map[string]string{}}
-	r.SelfPath, _ = exec.LookPath("claudeforge")
+	r.SelfPath, _ = exec.LookPath("steelgate")
 	if path, err := exec.LookPath("claude"); err == nil {
 		r.ClaudePath = path
 		r.ClaudeVersion = claudeVersion(path)

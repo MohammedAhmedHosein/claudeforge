@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // corpus is a slice of the real catalog where plain BM25 used to pick the wrong skill.

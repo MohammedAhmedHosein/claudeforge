@@ -24,7 +24,7 @@ func DefaultChoices() Choices {
 
 // SetupInfo describes the machine for the first screen.
 type SetupInfo struct {
-	Version, Claude  string // ClaudeForge version, Claude Code version
+	Version, Claude  string // Steelgate version, Claude Code version
 	CatalogTag       string // the catalog version that would be downloaded
 	CatalogActive    string // the catalog already active, if any
 	AlreadyInstalled bool
@@ -39,8 +39,8 @@ type option struct {
 var options = []option{
 	{"🧩", "Plugin: guard, agents, skills and hooks", "always installed", nil},
 	{"🔐", "Permission rules as a second safety layer", "recommended", func(c *Choices) *bool { return &c.Rules }},
-	{"📊", "ClaudeForge status line in Claude Code", "only if you have none", func(c *Choices) *bool { return &c.StatusLine }},
-	{"🔨", "Forge spinner words and ClaudeForge tips", "only if you have none", func(c *Choices) *bool { return &c.Spinner }},
+	{"📊", "Steelgate status line in Claude Code", "only if you have none", func(c *Choices) *bool { return &c.StatusLine }},
+	{"🔨", "Steel-working spinner words and Steelgate tips", "only if you have none", func(c *Choices) *bool { return &c.Spinner }},
 	{"📚", "Reviewed skill catalog from agentic-awesome-skills", "downloads it from GitHub and reviews every skill", func(c *Choices) *bool { return &c.Catalog }},
 	{"🌐", "Online skill search on skills.sh when nothing local fits", "off by default; sends only a few search words", func(c *Choices) *bool { return &c.OnlineSkills }},
 }
@@ -231,9 +231,9 @@ func (m Setup) View() string {
 	b.WriteString("\n")
 	switch m.state {
 	case choosing:
-		title := "Let's set up ClaudeForge"
+		title := "Let's set up Steelgate"
 		if m.info.AlreadyInstalled {
-			title = "ClaudeForge is installed: change what it adds"
+			title = "Steelgate is installed: change what it adds"
 		}
 		b.WriteString("  " + bold.Render("✨ "+title) + muted.Render("  ·  Claude Code "+m.info.Claude) + "\n\n")
 		for i, o := range options {
@@ -262,7 +262,7 @@ func (m Setup) View() string {
 			}
 		}
 		b.WriteString(m.row(len(options), fmt.Sprintf("    🧠  %-17s %s  %s", "Local history", strings.Join(modes, ""), faint.Render(historyNotes[m.choices.History]))))
-		b.WriteString("\n  " + faint.Render("Everything stays on this computer. Your settings are backed up first, and `claudeforge uninstall` undoes all of it.") + "\n\n")
+		b.WriteString("\n  " + faint.Render("Everything stays on this computer. Your settings are backed up first, and `steelgate uninstall` undoes all of it.") + "\n\n")
 		b.WriteString("  " + faint.Render("↑↓ move · space toggle · ←→ history · ") + bold.Foreground(emerald).Render("enter install") + faint.Render(" · q cancel") + "\n")
 	case installing, finished:
 		for _, line := range m.log {
@@ -279,14 +279,14 @@ func (m Setup) View() string {
 		b.WriteString("\n")
 		if m.err != nil {
 			b.WriteString("  " + bold.Foreground(red).Render("❌ Setup stopped: "+m.err.Error()) + "\n")
-			b.WriteString("  " + faint.Render("Your settings were backed up before any change; `claudeforge backup list` shows the copies.") + "\n")
+			b.WriteString("  " + faint.Render("Your settings were backed up before any change; `steelgate backup list` shows the copies.") + "\n")
 		} else {
-			b.WriteString("  " + bold.Foreground(emerald).Render("🎉 ClaudeForge is ready!") + "\n\n")
+			b.WriteString("  " + bold.Foreground(emerald).Render("🎉 Steelgate is ready!") + "\n\n")
 			for _, hint := range [][2]string{
-				{"claudeforge", "start Claude Code with ClaudeForge here"},
-				{"claudeforge ~/my-project", "open a project"},
-				{"claudeforge --resume", "continue a conversation"},
-				{"claudeforge ui", "live dashboard"},
+				{"steelgate", "start Claude Code with Steelgate here"},
+				{"steelgate ~/my-project", "open a project"},
+				{"steelgate --resume", "continue a conversation"},
+				{"steelgate ui", "live dashboard"},
 			} {
 				b.WriteString(fmt.Sprintf("     %s %s %s\n", fg(violet).Render("➜"), fg(cyan).Render(fmt.Sprintf("%-28s", hint[0])), faint.Render(hint[1])))
 			}
@@ -309,7 +309,7 @@ func progressLine(line string) string {
 	switch {
 	case strings.HasPrefix(line, "warning: "):
 		return fg(amber).Render("🟡 " + strings.TrimPrefix(line, "warning: "))
-	case strings.HasPrefix(line, "error: "), strings.HasPrefix(line, "claudeforge: "):
+	case strings.HasPrefix(line, "error: "), strings.HasPrefix(line, "steelgate: "):
 		return fg(red).Render("❌ " + line)
 	case ok && len(label) <= 14:
 		return fg(emerald).Render("✅ ") + bold.Render(fmt.Sprintf("%-13s", label)) + " " + detail

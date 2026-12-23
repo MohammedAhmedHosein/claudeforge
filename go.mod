@@ -1,4 +1,4 @@
-module github.com/MohammedAhmedHosein/claudeforge
+module github.com/MohammedAhmedHosein/steelgate
 
 go 1.26.0
 

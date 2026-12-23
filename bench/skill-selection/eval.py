@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Score ClaudeForge's skill suggestions on realistic prompts, through the real prompt hook.
+"""Score Steelgate's skill suggestions on realistic prompts, through the real prompt hook.
 
-  claudeforge catalog update --apply              # with CLAUDEFORGE_HOME set to a scratch folder
-  CLAUDEFORGE_HOME=<that folder> python3 bench/skill-selection/eval.py ./bin/claudeforge [-v]
+  steelgate catalog update --apply              # with STEELGATE_HOME set to a scratch folder
+  STEELGATE_HOME=<that folder> python3 bench/skill-selection/eval.py ./bin/steelgate [-v]
 
 cases.json tuned the ranking. holdout.json was written before the change; one of its misses then
 led to the prompt-gate fix, so it is not fully blind. blind.json was written after all changes
@@ -15,8 +15,8 @@ import json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 binary = sys.argv[1]
-home = os.environ.get("CLAUDEFORGE_HOME") or sys.exit("set CLAUDEFORGE_HOME to a folder with an active catalog")
-env = dict(os.environ, CLAUDEFORGE_HOME=home, CLAUDE_CONFIG_DIR=tempfile.mkdtemp())
+home = os.environ.get("STEELGATE_HOME") or sys.exit("set STEELGATE_HOME to a folder with an active catalog")
+env = dict(os.environ, STEELGATE_HOME=home, CLAUDE_CONFIG_DIR=tempfile.mkdtemp())
 
 
 def suggest(prompt):
@@ -25,7 +25,7 @@ def suggest(prompt):
     if not out.strip():
         return []
     context = json.loads(out).get("hookSpecificOutput", {}).get("additionalContext", "")
-    m = re.search(r"claudeforge catalog show <id>`\): (.*)", context)
+    m = re.search(r"steelgate catalog show <id>`\): (.*)", context)
     return [part.split(" (")[0].strip() for part in m.group(1).split("; ")] if m else []
 
 

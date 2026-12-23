@@ -35,14 +35,14 @@ func sample() Data {
 	}
 	return Data{
 		Version: "v9.9.9", Days: 7, Guard: true, Catalog: "v22.9.0", History: "metadata",
-		Health:   []Check{{"claude code", "ok", "2.1.355"}, {"claudeforge on PATH", "warn", "not on PATH"}},
+		Health:   []Check{{"claude code", "ok", "2.1.355"}, {"steelgate on PATH", "warn", "not on PATH"}},
 		Totals:   Totals{Sessions: 12, Prompts: 40, Actions: 340, Denied: 2, Asked: 1, Failed: 5, In: 1000, Out: 400, CacheRead: 9000, CacheWrite: 500, SavedBefore: 15800, SavedAfter: 1190, Shortened: 3},
 		Daily:    daily,
 		Tools:    []Count{{"Bash", 200}, {"Edit", 90}, {"Read", 50}},
-		Projects: []Count{{"/Users/x/Desktop/flixty", 8}, {"/Users/x/Desktop/claudeforge", 4}},
+		Projects: []Count{{"/Users/x/Desktop/flixty", 8}, {"/Users/x/Desktop/steelgate", 4}},
 		Sessions: []Session{
 			{ID: "aaaa1111", Started: now.Add(-5 * time.Minute), Project: "/p/flixty", Cwd: "/p/flixty", Model: "Opus 5.5", Prompts: 3, Actions: 20, Blocked: 1, Tokens: 120000, Open: true},
-			{ID: "bbbb2222", Started: now.Add(-26 * time.Hour), Project: "/p/claudeforge", Cwd: "/p/claudeforge", Model: "Sonnet 5.5", Prompts: 9, Actions: 70, Tokens: 900000},
+			{ID: "bbbb2222", Started: now.Add(-26 * time.Hour), Project: "/p/steelgate", Cwd: "/p/steelgate", Model: "Sonnet 5.5", Prompts: 9, Actions: 70, Tokens: 900000},
 		},
 		Events: []Event{
 			{At: now.Add(-time.Minute), Outcome: "denied", Tool: "Bash", Target: "git push --force origin main", Reason: "rewrites the protected branch main"},
@@ -64,7 +64,7 @@ func TestOverviewShowsCardsChartsAndHealth(t *testing.T) {
 		var m tea.Model = New(sample(), func(bool) Data { return sample() })
 		m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 80})
 		v := m.View()
-		for _, want := range []string{"ClaudeForge", "guard on", "catalog v22.9.0", "Sessions", "2 blocked", "92%", "Activity", "Bash", "flixty", "Health", "claudeforge on PATH"} {
+		for _, want := range []string{"Steelgate", "guard on", "catalog v22.9.0", "Sessions", "2 blocked", "92%", "Activity", "Bash", "flixty", "Health", "steelgate on PATH"} {
 			if !strings.Contains(v, want) {
 				t.Errorf("width %d: overview lacks %q", width, want)
 			}
@@ -155,7 +155,7 @@ func TestLiveRefreshKeepsHealthAndQuits(t *testing.T) {
 	}
 	m, _ = m.Update(dataMsg{reload(false), false}) // what the background load sends back
 	v := m.View()
-	if calls != 1 || !strings.Contains(v, "99") || !strings.Contains(v, "claudeforge on PATH") {
+	if calls != 1 || !strings.Contains(v, "99") || !strings.Contains(v, "steelgate on PATH") {
 		t.Fatalf("tick refresh (calls %d):\n%s", calls, v)
 	}
 	m = run(m, "p")

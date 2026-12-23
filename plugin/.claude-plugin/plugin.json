@@ -1,12 +1,12 @@
 {
-  "name": "claudeforge",
+  "name": "steelgate",
   "version": "0.3.0",
   "description": "Engineering workflow for Claude Code: deterministic safety guard, quality gates, reviewed skill library, least-privilege agents, local history and a status line. Installs its own verified helper program on first use.",
   "author": {
     "name": "Mohammed Ahmed"
   },
-  "homepage": "https://github.com/MohammedAhmedHosein/claudeforge",
-  "repository": "https://github.com/MohammedAhmedHosein/claudeforge",
+  "homepage": "https://github.com/MohammedAhmedHosein/steelgate",
+  "repository": "https://github.com/MohammedAhmedHosein/steelgate",
   "license": "Apache-2.0",
   "keywords": [
     "engineering",

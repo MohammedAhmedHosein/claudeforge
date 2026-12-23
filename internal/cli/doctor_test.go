@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
 )
 
 func status(checks []Check, name string) string {
@@ -29,7 +29,7 @@ func TestDoctorReportsMissingAndOldClaude(t *testing.T) {
 	}
 	r.ClaudeVersion = "2.1.353"
 	checks := Doctor(r)
-	if status(checks, "claude code") != "ok" || status(checks, "claude config") != "ok" || status(checks, "claudeforge on PATH") != "warn" {
+	if status(checks, "claude code") != "ok" || status(checks, "claude config") != "ok" || status(checks, "steelgate on PATH") != "warn" {
 		t.Fatalf("unexpected checks: %+v", checks)
 	}
 }

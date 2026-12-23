@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
 )
 
 type session struct {
@@ -96,7 +96,7 @@ func TestBrokenFileBlocksFinishingUntilFixed(t *testing.T) {
 	if !strings.Contains(reason(s.stop("Done.", false)), "do not parse") {
 		t.Fatal("stop not blocked")
 	}
-	if out := s.hook("subagent-stop", map[string]any{"agent_type": "claudeforge:backend-engineer"}); out["decision"] != "block" {
+	if out := s.hook("subagent-stop", map[string]any{"agent_type": "steelgate:backend-engineer"}); out["decision"] != "block" {
 		t.Fatalf("writer agent not blocked: %v", out)
 	}
 	if out := s.hook("subagent-stop", map[string]any{"agent_type": "Explore"}); out != nil {
@@ -181,7 +181,7 @@ func TestSessionStartFactsAndEndCleanup(t *testing.T) {
 	s := newSession(t)
 	out := s.hook("session-start", map[string]any{"source": "startup"})
 	text := out["hookSpecificOutput"].(map[string]any)["additionalContext"].(string)
-	if !strings.Contains(text, "ClaudeForge is installed") || strings.Contains(text, "Project facts") {
+	if !strings.Contains(text, "Steelgate is installed") || strings.Contains(text, "Project facts") {
 		t.Fatalf("unexpected context: %s", text)
 	}
 	s.file("package.json", `{"scripts": {"test": "node --test"}, "dependencies": {"express": "5"}}`)
@@ -205,16 +205,16 @@ func TestSessionStartMessages(t *testing.T) {
 		}
 		return r
 	}
-	if r := run("startup", nil); r == nil || !strings.Contains(r.SystemMessage, "ClaudeForge") || r.AdditionalContext == "" {
+	if r := run("startup", nil); r == nil || !strings.Contains(r.SystemMessage, "Steelgate") || r.AdditionalContext == "" {
 		t.Fatalf("plain claude startup should greet: %+v", r)
 	}
-	if r := run("startup", map[string]string{"CLAUDEFORGE_LAUNCHED": "1"}); r.SystemMessage != "" {
+	if r := run("startup", map[string]string{"STEELGATE_LAUNCHED": "1"}); r.SystemMessage != "" {
 		t.Fatal("the launcher prints its own banner, so no welcome line")
 	}
 	if r := run("resume", nil); r != nil {
 		t.Fatal("a resumed session already has the workflow")
 	}
-	if r := run("resume", map[string]string{"CLAUDEFORGE_JUST_INSTALLED": "/h/.claudeforge/bin"}); r == nil || !strings.Contains(r.SystemMessage, "/h/.claudeforge/bin") || r.AdditionalContext != "" {
+	if r := run("resume", map[string]string{"STEELGATE_JUST_INSTALLED": "/h/.steelgate/bin"}); r == nil || !strings.Contains(r.SystemMessage, "/h/.steelgate/bin") || r.AdditionalContext != "" {
 		t.Fatalf("a first install during a resumed session must still be reported: %+v", r)
 	}
 }
@@ -229,7 +229,7 @@ func TestPromptHookOffersOnlineSearchOnlyWhenOn(t *testing.T) {
 	cfg.Online.SkillsSh = true
 	history.SaveConfig(s.home, cfg)
 	out := s.hook("user-prompt-submit", prompt)
-	if out == nil || !strings.Contains(fmt.Sprint(out), "claudeforge catalog search --online") {
+	if out == nil || !strings.Contains(fmt.Sprint(out), "steelgate catalog search --online") {
 		t.Fatalf("with online search on and no local match, the hook should offer it: %v", out)
 	}
 }

@@ -52,12 +52,12 @@ func (m Model) overviewScroll() int {
 }
 
 func (m Model) header(width int) string {
-	brand := bold.Foreground(violet).Render("Claude") + bold.Foreground(cyan).Render("Forge") + muted.Render(" "+m.data.Version)
+	brand := bold.Foreground(violet).Render("Steel") + bold.Foreground(cyan).Render("gate") + muted.Render(" "+m.data.Version)
 	var pills []string
 	if m.data.Guard {
 		pills = append(pills, pill.Foreground(emerald).Render("🔒 guard on"))
 	} else {
-		pills = append(pills, pill.Foreground(amber).Render("🟡 not set up: claudeforge install"))
+		pills = append(pills, pill.Foreground(amber).Render("🟡 not set up: steelgate install"))
 	}
 	if m.data.Catalog != "" {
 		pills = append(pills, pill.Foreground(cyan).Render("📚 catalog "+m.data.Catalog))
@@ -213,7 +213,7 @@ func ModelName(id string) string {
 
 func (m Model) activity(width int) string {
 	if len(m.data.Daily) == 0 {
-		return faint.Render("No activity recorded yet. Start a session with `claudeforge`.")
+		return faint.Render("No activity recorded yet. Start a session with `steelgate`.")
 	}
 	var sessions, actions, blocked []int
 	totalBlocked := 0
@@ -278,7 +278,7 @@ func window(sel, total, rows int) int {
 func (m Model) sessionsView(width, room int) string {
 	sessions := m.sessions()
 	if len(sessions) == 0 {
-		return box(width, "💬 Sessions", faint.Render("No sessions recorded yet. Run `claudeforge` in a project; sessions appear here live."))
+		return box(width, "💬 Sessions", faint.Render("No sessions recorded yet. Run `steelgate` in a project; sessions appear here live."))
 	}
 	sel := m.sel[tabSessions]
 	listRows := room - 6
@@ -379,7 +379,7 @@ func agentNote(agent string) string {
 
 func (m Model) gatesView(width, room int) string {
 	if len(m.data.Gates) == 0 {
-		return box(width, "✅ Quality gates", faint.Render("No gate runs yet. Ask Claude to run the quality gate, or run `claudeforge gate run` in a project."))
+		return box(width, "✅ Quality gates", faint.Render("No gate runs yet. Ask Claude to run the quality gate, or run `steelgate gate run` in a project."))
 	}
 	sel := min(m.sel[tabGates], len(m.data.Gates)-1)
 	g := m.data.Gates[sel]

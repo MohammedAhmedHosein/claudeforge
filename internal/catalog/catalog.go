@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // Upstream is the catalog repository.
@@ -31,7 +31,7 @@ var (
 // Catalog is the catalog state on this machine.
 type Catalog struct {
 	DB        *store.DB
-	Root      string // ~/.claudeforge/catalog
+	Root      string // ~/.steelgate/catalog
 	ClaudeDir string
 }
 
@@ -450,7 +450,7 @@ func (c *Catalog) Rollback(tag string) (string, error) {
 func (c *Catalog) Show(id string, authorized bool) (string, error) {
 	tag := c.Active()
 	if tag == "" {
-		return "", errors.New("no catalog is active; run `claudeforge catalog update --apply`")
+		return "", errors.New("no catalog is active; run `steelgate catalog update --apply`")
 	}
 	skills, err := c.Skills(tag)
 	if err != nil {
@@ -581,7 +581,7 @@ func (c *Catalog) LostFiles(ctx context.Context, dir string) []string {
 	return strings.Fields(out)
 }
 
-// Open returns the catalog of a ClaudeForge home.
+// Open returns the catalog of a Steelgate home.
 func Open(db *store.DB, forgeHome, claudeDir string) *Catalog {
 	return &Catalog{DB: db, Root: filepath.Join(forgeHome, "catalog"), ClaudeDir: claudeDir}
 }

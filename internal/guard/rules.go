@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/shell"
+	"github.com/MohammedAhmedHosein/steelgate/internal/shell"
 )
 
 type askRule struct {
@@ -128,12 +128,12 @@ func cloudChange(name string, args []string) bool {
 	return false
 }
 
-// claudeforgeAsk decides `claudeforge catalog ...`: reading an online skill pulls third-party
+// steelgateAsk decides `steelgate catalog ...`: reading an online skill pulls third-party
 // instructions into the session, --authorized unlocks offensive-security skills, and turning online
 // search on sends words to skills.sh; all three are the user's call, and so is pointing the catalog
 // at another settings folder or skill server, or arguments only known at run time. Flags are read the way Go's
 // flag package reads them: one or two dashes, anywhere, with or without =value.
-func claudeforgeAsk(args, assignments []string) string {
+func steelgateAsk(args, assignments []string) string {
 	if len(args) == 0 || args[0] != "catalog" {
 		return ""
 	}
@@ -183,9 +183,9 @@ func claudeforgeAsk(args, assignments []string) string {
 	return ""
 }
 
-// forgeLocation reports an assignment that moves ClaudeForge's settings or skill server. Names are
+// forgeLocation reports an assignment that moves Steelgate's settings or skill server. Names are
 // compared without case because Windows treats environment names that way.
 func forgeLocation(assignment string) bool {
 	name, _, _ := strings.Cut(strings.ToUpper(assignment), "=")
-	return name == "CLAUDEFORGE_HOME" || name == "CLAUDEFORGE_SKILLS_URL" || name == "HOME" || name == "USERPROFILE"
+	return name == "STEELGATE_HOME" || name == "STEELGATE_SKILLS_URL" || name == "HOME" || name == "USERPROFILE"
 }

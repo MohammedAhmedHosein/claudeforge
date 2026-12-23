@@ -7,7 +7,7 @@ import (
 	str "strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
+	"github.com/MohammedAhmedHosein/steelgate/internal/ojson"
 )
 
 const user = `{
@@ -148,7 +148,7 @@ func TestDefaultsFillOnlyMissingKeysAndRevertCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := parsed.(*ojson.Object)
-	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "claudeforge statusline"}`))
+	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "steelgate statusline"}`))
 	verbs, _ := ojson.Parse([]byte(`{"mode": "append", "verbs": ["Forging"]}`))
 	want := Desired{Defaults: map[string]ojson.Value{"statusLine": line, "spinnerVerbs": verbs}}
 	change, err := Apply(doc, want, nil)
@@ -156,7 +156,7 @@ func TestDefaultsFillOnlyMissingKeysAndRevertCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := ojson.Marshal(doc)
-	if !str.Contains(string(got), `"claudeforge statusline"`) || !str.Contains(string(got), `"Mine"`) || str.Contains(string(got), "Forging") {
+	if !str.Contains(string(got), `"steelgate statusline"`) || !str.Contains(string(got), `"Mine"`) || str.Contains(string(got), "Forging") {
 		t.Fatalf("defaults must fill gaps only: %s", got)
 	}
 	again, err := Apply(doc, want, change) // a reinstall keeps the same result
@@ -168,14 +168,14 @@ func TestDefaultsFillOnlyMissingKeysAndRevertCleanly(t *testing.T) {
 	}
 	got, _ = ojson.Marshal(doc)
 	if str.Contains(string(got), "statusLine") || !str.Contains(string(got), `"Mine"`) {
-		t.Fatalf("revert should drop only what ClaudeForge added: %s", got)
+		t.Fatalf("revert should drop only what Steelgate added: %s", got)
 	}
 }
 
 func TestDefaultsReclaimAnIdenticalLeftover(t *testing.T) {
-	parsed, _ := ojson.Parse([]byte(`{"statusLine": {"type": "command", "command": "claudeforge statusline"}}`))
+	parsed, _ := ojson.Parse([]byte(`{"statusLine": {"type": "command", "command": "steelgate statusline"}}`))
 	doc := parsed.(*ojson.Object)
-	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "claudeforge statusline"}`))
+	line, _ := ojson.Parse([]byte(`{"type": "command", "command": "steelgate statusline"}`))
 	change, err := Apply(doc, Desired{Defaults: map[string]ojson.Value{"statusLine": line}}, nil)
 	if err != nil {
 		t.Fatal(err)

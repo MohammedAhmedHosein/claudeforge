@@ -1,4 +1,4 @@
-// Template: replace every <...> with the project's own command (see `claudeforge gate detect`).
+// Template: replace every <...> with the project's own command (see `steelgate gate detect`).
 pipeline {
   agent any
   options { timeout(time: 60, unit: 'MINUTES'); disableConcurrentBuilds() }

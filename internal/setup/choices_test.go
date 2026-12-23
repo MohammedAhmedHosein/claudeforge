@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/steelgate/internal/ojson"
+	"github.com/MohammedAhmedHosein/steelgate/internal/settings"
 )
 
 func docWith(t *testing.T, text string) *ojson.Object {

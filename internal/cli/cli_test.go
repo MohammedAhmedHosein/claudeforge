@@ -15,7 +15,7 @@ func run(args ...string) (int, string, string) {
 
 func TestVersion(t *testing.T) {
 	code, out, _ := run("--version")
-	if code != ExitOK || !strings.HasPrefix(out, "claudeforge ") {
+	if code != ExitOK || !strings.HasPrefix(out, "steelgate ") {
 		t.Fatalf("got %d %q", code, out)
 	}
 }

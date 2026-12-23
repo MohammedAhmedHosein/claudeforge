@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/readonly"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/readonly"
 )
 
 // Fields plugin agents support; others are ignored by Claude Code (hooks, mcpServers, permissionMode).

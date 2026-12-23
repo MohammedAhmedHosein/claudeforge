@@ -5,11 +5,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 var (
@@ -71,13 +71,13 @@ func routePrompt(ctx *hook.Context) (*hook.Result, error) {
 				}
 				parts[i] = fmt.Sprintf("%s (%s)", h.ID, strings.TrimSpace(desc))
 			}
-			lines = append(lines, "Reviewed catalog skills matching it, for gaps the installed ones leave (`claudeforge catalog show <id>`): "+strings.Join(parts, "; ")+".")
+			lines = append(lines, "Reviewed catalog skills matching it, for gaps the installed ones leave (`steelgate catalog show <id>`): "+strings.Join(parts, "; ")+".")
 		}
 	}
 	if len(lines) == 0 && !libraryFound && history.LoadConfig(ctx.ForgeHome).Online.SkillsSh {
 		// The user opted in: offer skills.sh for the gap. Claude picks a few search words, so
 		// the prompt itself never leaves the computer.
-		lines = append(lines, "No reviewed catalog skill matched well. The user turned on online skill search: if a skill would help, run `claudeforge catalog search --online <2-4 keywords>` (only those words go to skills.sh), then read one with `claudeforge catalog show --online <owner/repo@skill>`, which shows it only after security audits and ClaudeForge's review pass.")
+		lines = append(lines, "No reviewed catalog skill matched well. The user turned on online skill search: if a skill would help, run `steelgate catalog search --online <2-4 keywords>` (only those words go to skills.sh), then read one with `steelgate catalog show --online <owner/repo@skill>`, which shows it only after security audits and Steelgate's review pass.")
 	}
 	if m := critical.FindString(prompt); m != "" {
 		lines = append(lines, fmt.Sprintf("Risk: production-critical area (%s), so the production-critical workflow applies.", strings.ToLower(m)))

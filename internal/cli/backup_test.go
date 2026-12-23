@@ -10,7 +10,7 @@ import (
 
 func TestBackupCommandRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	vars := map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(dir, "claude"), "CLAUDEFORGE_HOME": filepath.Join(dir, "forge")}
+	vars := map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(dir, "claude"), "STEELGATE_HOME": filepath.Join(dir, "forge")}
 	settings := filepath.Join(dir, "claude", "settings.json")
 	os.MkdirAll(filepath.Dir(settings), 0o755)
 	os.WriteFile(settings, []byte(`{"theme": "dark"}`), 0o644)

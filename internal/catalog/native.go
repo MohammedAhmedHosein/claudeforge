@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // NativeSkills are the skills Claude Code already loads: personal, synced and plugin skills (id -> description).

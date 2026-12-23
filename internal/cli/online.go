@@ -11,25 +11,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/catalog"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
-// onlineClient talks to skills.sh, or to CLAUDEFORGE_SKILLS_URL for mirrors and tests (HTTPS, or
+// onlineClient talks to skills.sh, or to STEELGATE_SKILLS_URL for mirrors and tests (HTTPS, or
 // plain HTTP to this computer only).
 func onlineClient(io IO) (*catalog.Online, string, error) {
-	base := io.Getenv("CLAUDEFORGE_SKILLS_URL")
+	base := io.Getenv("STEELGATE_SKILLS_URL")
 	if base == "" {
 		return &catalog.Online{}, "skills.sh", nil
 	}
 	u, err := url.Parse(base)
 	if err != nil || u.User != nil || u.Host == "" {
-		return nil, "", fmt.Errorf("CLAUDEFORGE_SKILLS_URL is not a plain web address")
+		return nil, "", fmt.Errorf("STEELGATE_SKILLS_URL is not a plain web address")
 	}
 	if ip := net.ParseIP(u.Hostname()); u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback()))) {
-		return nil, "", fmt.Errorf("CLAUDEFORGE_SKILLS_URL must use https (or plain http to this computer only)")
+		return nil, "", fmt.Errorf("STEELGATE_SKILLS_URL must use https (or plain http to this computer only)")
 	}
 	return &catalog.Online{Base: base}, u.Host, nil
 }
@@ -43,7 +43,7 @@ var searchWord = regexp.MustCompile(`^[A-Za-z0-9+#.-]{1,24}$`)
 func searchWords(args []string) (string, error) {
 	words := strings.Fields(strings.Join(args, " "))
 	if len(words) == 0 || len(words) > 6 {
-		return "", fmt.Errorf("use 1 to 6 short search words, such as: claudeforge catalog search --online prisma relations")
+		return "", fmt.Errorf("use 1 to 6 short search words, such as: steelgate catalog search --online prisma relations")
 	}
 	for _, w := range words {
 		classes := 0
@@ -96,17 +96,17 @@ func runOnline(io IO, action string, rest []string, limit int, authorized bool) 
 			}
 		case "", "status":
 		default:
-			return Fail(io, "usage: claudeforge catalog online on|off|status")
+			return Fail(io, "usage: steelgate catalog online on|off|status")
 		}
 		if cfg.Online.SkillsSh {
-			fmt.Fprintln(io.Stdout, "Online skill search is on: when the local catalog has no good match, Claude may search skills.sh. Only the search words are sent; a skill is shown only after skills.sh's audits and ClaudeForge's review pass, and nothing is installed.")
+			fmt.Fprintln(io.Stdout, "Online skill search is on: when the local catalog has no good match, Claude may search skills.sh. Only the search words are sent; a skill is shown only after skills.sh's audits and Steelgate's review pass, and nothing is installed.")
 		} else {
-			fmt.Fprintln(io.Stdout, "Online skill search is off: nothing is sent anywhere. Turn it on with `claudeforge catalog online on` or in `claudeforge setup`.")
+			fmt.Fprintln(io.Stdout, "Online skill search is off: nothing is sent anywhere. Turn it on with `steelgate catalog online on` or in `steelgate setup`.")
 		}
 		return ExitOK
 	}
 	if !cfg.Online.SkillsSh {
-		return Fail(io, "online skill search is off, so nothing was sent. The user can turn it on with `claudeforge catalog online on` (it sends only the search words to skills.sh)")
+		return Fail(io, "online skill search is off, so nothing was sent. The user can turn it on with `steelgate catalog online on` (it sends only the search words to skills.sh)")
 	}
 	client, host, err := onlineClient(io)
 	if err != nil {
@@ -133,10 +133,10 @@ func runOnline(io IO, action string, rest []string, limit int, authorized bool) 
 		if hidden > 0 {
 			fmt.Fprintf(io.Stdout, "(%d results from unrelated bundle repositories were left out)\n", hidden)
 		}
-		fmt.Fprintln(io.Stdout, "\nskills.sh is third-party and unreviewed until shown. Read one with: claudeforge catalog show --online <owner/repo@skill>")
+		fmt.Fprintln(io.Stdout, "\nskills.sh is third-party and unreviewed until shown. Read one with: steelgate catalog show --online <owner/repo@skill>")
 	case "show":
 		if len(rest) != 1 {
-			return Fail(io, "usage: claudeforge catalog show --online <owner/repo@skill>")
+			return Fail(io, "usage: steelgate catalog show --online <owner/repo@skill>")
 		}
 		ref, err := catalog.ParseRef(rest[0])
 		if err != nil {
@@ -170,7 +170,7 @@ func runOnline(io IO, action string, rest []string, limit int, authorized bool) 
 		nonce := make([]byte, 6)
 		rand.Read(nonce)
 		marker := hex.EncodeToString(nonce)
-		fmt.Fprintf(io.Stdout, "[online skill %s from %s; its published audits: %s; ClaudeForge reviewed this exact download and found nothing that blocks it]\n", ref.Ref(), host, strings.Join(audits, ", "))
+		fmt.Fprintf(io.Stdout, "[online skill %s from %s; its published audits: %s; Steelgate reviewed this exact download and found nothing that blocks it]\n", ref.Ref(), host, strings.Join(audits, ", "))
 		if len(s.Cautions) > 0 {
 			fmt.Fprintf(io.Stdout, "[cautions: %s]\n", strings.Join(s.Cautions, "; "))
 		}

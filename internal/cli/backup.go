@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/backup"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/backup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
 )
 
 // BackupRoot is where backups live.
@@ -21,7 +21,7 @@ func runBackup(io IO, args []string) int {
 	flags.SetOutput(io.Stderr)
 	yes := flags.Bool("yes", false, "restore without asking again")
 	flags.Usage = func() {
-		fmt.Fprintln(io.Stderr, "usage: claudeforge backup [create|list|restore <name> [--yes]]")
+		fmt.Fprintln(io.Stderr, "usage: steelgate backup [create|list|restore <name> [--yes]]")
 	}
 	positional, err := Parse(flags, args)
 	if err != nil {

@@ -76,7 +76,7 @@ The full installer verifies its download, then opens the **guided setup**: tick 
 
 <p align="center"><img src="docs/images/setup.png" alt="Guided setup: choose permission rules, status line, spinner, skill catalog and history mode" width="760"></p>
 
-> **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog (on Windows, Git also gives Claude Code its Bash tool). The full installer shows its plan and asks before installing either. To install them without asking, set `CLAUDEFORGE_YES=1` first (PowerShell: `$env:CLAUDEFORGE_YES='1'`); `CLAUDEFORGE_NO_PREREQS=1` skips the check.
+> **Needs:** [Claude Code](https://code.claude.com) 2.1.300 or newer, and `git` for the skill catalog (on Windows, Git also gives Claude Code its Bash tool). The full installer shows its plan and asks before installing either. To install them without asking, run `curl -fsSL <installer URL> | CLAUDEFORGE_YES=1 sh` (PowerShell: `$env:CLAUDEFORGE_YES='1'` before the `irm` line); `CLAUDEFORGE_NO_PREREQS=1` skips the check.
 > Prefer to read installers first? Download [`install.sh`](install/install.sh) or [`install.ps1`](install/install.ps1), read it, then run it.
 
 ## 🧭 Everyday commands

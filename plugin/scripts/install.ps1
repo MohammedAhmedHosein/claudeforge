@@ -133,7 +133,7 @@ if ($env:CLAUDEFORGE_NO_PREREQS -ne '1') {
         if (Get-Command winget -ErrorAction SilentlyContinue) { Write-Host '       Git:          run: winget install --id Git.Git (accepts the winget source and Git license agreements; Windows may ask for administrator permission)' }
         else { Write-Host '       Git:          nothing (winget is missing): install Git from https://git-scm.com/downloads/win' }
       }
-      if (-not $claudePath) { Write-Host "       Claude Code:  download and run Anthropic's installer from $ClaudeInstaller, and add its folder to your user PATH" }
+      if (-not $claudePath) { Write-Host ("       Claude Code:  download and run Anthropic's installer from $ClaudeInstaller" + $(if ($OnWindows -and $env:CLAUDEFORGE_NO_PATH -ne '1') { ', and add its folder to your user PATH' } else { '' })) }
       elseif ($tooOld) { Write-Host '       Claude Code:  run: claude update' }
     }
     if ($ask) {

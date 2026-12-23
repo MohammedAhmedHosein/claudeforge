@@ -21,6 +21,28 @@ try {
   & ./install/install.ps1
   if (-not (Test-Path (Join-Path $root 'bin\claudeforge.exe'))) { throw 'binary was not installed' }
 
+  # The prerequisite step on real Windows: an npm-style claude.cmd next to a claude.ps1 that reports
+  # another version; the .cmd must be the one read. Output is captured, so nothing is installed.
+  $fake = Join-Path $root 'fake-claude'
+  New-Item -ItemType Directory -Force -Path $fake | Out-Null
+  Set-Content -Path (Join-Path $fake 'claude.cmd') -Value '@echo 2.1.400 (Claude Code)'
+  Set-Content -Path (Join-Path $fake 'claude.ps1') -Value 'Write-Output "1.0.0 (Claude Code)"'
+  $savedPath = $env:Path
+  try {
+    $env:CLAUDEFORGE_NO_PREREQS = ''
+    $env:CLAUDEFORGE_NO_PATH = '1'
+    $env:CLAUDEFORGE_STYLE = 'plain'
+    $env:Path = "$fake;$env:Path"
+    $out = & ./install/install.ps1 *>&1 | Out-String
+    if ($out -notmatch 'Claude Code 2\.1\.400') { throw "the npm-style claude.cmd was not used:`n$out" }
+    Remove-Item (Join-Path $fake 'claude.cmd')
+    $out = & ./install/install.ps1 *>&1 | Out-String
+    if ($out -notmatch 'Needs: .*Claude Code' -or $out -notmatch 'Skipped') { throw "a missing Claude Code was not reported:`n$out" }
+  } finally {
+    $env:Path = $savedPath
+    $env:CLAUDEFORGE_NO_PREREQS = '1'
+  }
+
   Set-Content -Path (Join-Path $root "$tag\checksums.txt") -Value ("0" * 64 + "  $name")
   $refused = $false
   try { & ./install/install.ps1 } catch { $refused = $_.Exception.Message -match 'checksum mismatch' }

@@ -125,7 +125,8 @@ func TestKeepsThePreviousBinaryAndHonoursNoSetup(t *testing.T) {
 		t.Fatalf("setup ran or install failed: %v\n%s", err, out)
 	}
 	cmd := exec.Command("sh", "install.sh")
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_INSTALL_DIR="+target, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9", "CLAUDEFORGE_NO_PREREQS=1")
+	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_INSTALL_DIR="+target, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9",
+		"CLAUDEFORGE_NO_PREREQS=1", "HOME="+t.TempDir())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("second install failed: %v\n%s", err, out)
 	}
@@ -259,5 +260,43 @@ func TestRefusesABadClaudeInstallerBeforeDoingAnything(t *testing.T) {
 	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_CLAUDE_INSTALLER_URL=ftp://example.com/x")
 	if err == nil || !strings.Contains(out, "refusing to download the Claude Code installer") || strings.Contains(out, "Installed:") {
 		t.Fatalf("a bad installer URL must stop the run first: %v\n%s", err, out)
+	}
+}
+
+func TestPrerequisiteSettingsDoNotBreakAHelperDownload(t *testing.T) {
+	// The plugin's launcher passes the user's environment with CLAUDEFORGE_NO_PREREQS=1: a Claude Code
+	// installer URL set there must not matter.
+	home, bin := machine(t, true)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_PREREQS=1", "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL=http://mirror.example/install.sh")
+	if err != nil || !strings.Contains(out, "Installed: claudeforge 9.9.9") {
+		t.Fatalf("an unused installer URL stopped the download: %v\n%s", err, out)
+	}
+}
+
+func TestUnreadableClaudeVersionCountsAsFound(t *testing.T) {
+	home, bin := machine(t, false)
+	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho 'Claude Code (beta)'\n"), 0o755)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_SETUP=1")
+	if err != nil || !strings.Contains(out, "Ready: Claude Code (version not readable) and git found") {
+		t.Fatalf("an unreadable version must count as found: %v\n%s", err, out)
+	}
+}
+
+func TestReportsAFailedUpdate(t *testing.T) {
+	home, bin := machine(t, false)
+	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n[ \"$1\" = --version ] && echo '2.1.100 (Claude Code)'\nexit 0\n"), 0o755)
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1")
+	if err != nil || !strings.Contains(out, "is older than 2.1.300 and could not be updated") || strings.Contains(out, "(install)") {
+		t.Fatalf("a failed update must be reported and setup skipped: %v\n%s", err, out)
+	}
+}
+
+func TestNoPathHintForAClaudeAlreadyOnPath(t *testing.T) {
+	home, bin := machine(t, true) // claude on PATH
+	os.MkdirAll(filepath.Join(home, ".local", "bin"), 0o755)
+	os.WriteFile(filepath.Join(home, ".local", "bin", "claude"), []byte(fakeClaude), 0o755) // a stale copy
+	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_SETUP=1")
+	if err != nil || strings.Contains(out, "~/.local/bin") {
+		t.Fatalf("no PATH advice for ~/.local/bin when claude is already found: %v\n%s", err, out)
 	}
 }

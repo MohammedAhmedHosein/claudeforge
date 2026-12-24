@@ -1,22 +1,24 @@
 # Benchmarks
 
+> Measured before the rename, when Steelgate was called ClaudeForge (0.2.x); the code paths measured are unchanged.
+
 Numbers from development runs on an Apple silicon Mac with Claude Code 2.1.353. Reproduce them with the commands shown.
 
 ## Start-up context
 
-`claudeforge bench startup --plugin-dir plugin --model opus --isolated` runs three real one-word requests. `--isolated` leaves out user settings so only ClaudeForge differs.
+`steelgate bench startup --plugin-dir plugin --model opus --isolated` runs three real one-word requests. `--isolated` leaves out user settings so only Steelgate differs.
 
 | Run | Input tokens |
 |---|---|
-| With ClaudeForge | 18,709 |
-| Without ClaudeForge | 16,998 |
+| With Steelgate | 18,709 |
+| Without Steelgate | 16,998 |
 | No customizations at all | 16,050 |
 
-ClaudeForge adds about 1,711 tokens per session (the workflow, ten agent descriptions and two skill descriptions).
+Steelgate adds about 1,711 tokens per session (the workflow, ten agent descriptions and two skill descriptions).
 
 ## Output compression
 
-`claudeforge bench compress` shortens a fixed corpus in `internal/compress/testdata` and checks that every listed important line survives.
+`steelgate bench compress` shortens a fixed corpus in `internal/compress/testdata` and checks that every listed important line survives.
 
 | Sample | Before | After | Kept every important line |
 |---|---|---|---|
@@ -30,7 +32,7 @@ ClaudeForge adds about 1,711 tokens per session (the workflow, ten agent descrip
 
 Characters, not tokens. Live sessions with a 301-test Node suite: 15,800 → 1,190 characters (failing) and 14,983 → 348 (passing).
 
-Note: Claude Code does not let a hook replace the output of a command that exits non-zero, so failing runs are shortened only when run through `claudeforge run`, which the session workflow recommends.
+Note: Claude Code does not let a hook replace the output of a command that exits non-zero, so failing runs are shortened only when run through `steelgate run`, which the session workflow recommends.
 
 ## Hook latency
 
@@ -42,7 +44,7 @@ Median and 95th percentile over 30 runs each, warm.
 | post-tool-use (record, compress) | 10.9 ms | 14.9 ms |
 | user-prompt-submit (catalog search) | 7.7 to 10.8 ms | 17 to 42 ms |
 
-Since 0.2.0 the plugin's hooks start through `plugin/bin/claudeforge`, a shell launcher. Measured on the same machine over 30 runs, a pre-tool-use hook took 4.9 ms when the program was run directly and 10.4 ms through `sh` and the launcher: about 5.5 ms more per hook.
+Since 0.2.0 the plugin's hooks start through `plugin/bin/steelgate`, a shell launcher. Measured on the same machine over 30 runs, a pre-tool-use hook took 4.9 ms when the program was run directly and 10.4 ms through `sh` and the launcher: about 5.5 ms more per hook.
 
 The first run of a newly downloaded binary can take several hundred milliseconds on macOS while the system checks it.
 
@@ -52,14 +54,14 @@ The first run of a newly downloaded binary can take several hundred milliseconds
 
 - `cases.json` (40 prompts) guided the ranking changes.
 - `holdout.json` (20 prompts) was written before the changes; one of its misses later led to the prompt-gate fix, so it is not fully blind.
-- `blind.json` (15 prompts) was written after every change and measured once, with no tuning afterwards. It is the fairest number here.
+- `blind.json` (15 prompts) was written after the 0.2.0 changes and measured once for 0.2.0. Two of its misses then showed that the prompt gate ignored verbs such as "model" and "prepare"; 0.3.0 adds them, so the 0.3.0 numbers on this set are no longer blind.
 - `negatives.json` (7) is small talk that must get no suggestion; `traps.json` (9) are real requests whose ordinary words are also names of unrelated one-word skills (`go`, `post`, `speed`), which must not be suggested.
 
 | Set | Measure | 0.1.1 | 0.2.0 |
 |---|---|---|---|
-| blind (15) | best suggestion is an accepted skill | 60% | 73% |
-| blind (15) | an accepted skill among the suggestions | 73% | 80% |
-| blind (15) | prompts with no suggestion | 4 | 2 |
+| blind (15) | best suggestion is an accepted skill | 60% | 80% (0.3.0) |
+| blind (15) | an accepted skill among the suggestions | 73% | 93% (0.3.0) |
+| blind (15) | prompts with no suggestion | 4 | 0 (0.3.0) |
 | holdout (20) | best suggestion is an accepted skill | 65% | 85% |
 | holdout (20) | an accepted skill among the suggestions | 70% | 90% |
 | cases (40) | best suggestion is an accepted skill | 62% | 82% |

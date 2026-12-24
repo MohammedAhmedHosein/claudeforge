@@ -6,7 +6,7 @@ import (
 	"syscall"
 )
 
-// execClaude replaces the claudeforge process with claude, so the terminal, signals and exit code
+// execClaude replaces the steelgate process with claude, so the terminal, signals and exit code
 // belong to Claude Code exactly as if it had been started directly.
 func execClaude(path string, args []string, io IO) int {
 	err := syscall.Exec(path, append([]string{"claude"}, args...), syscall.Environ())

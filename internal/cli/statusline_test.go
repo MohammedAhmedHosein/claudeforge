@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
 func TestGitInfo(t *testing.T) {
@@ -65,7 +65,7 @@ func TestStatusLineParts(t *testing.T) {
 	in.Model.DisplayName = "Opus 5.5"
 	in.Cost.LinesAdded, in.Cost.LinesRemoved = 12, 3
 	line := statusLine(p, home, repo, in)
-	for _, want := range []string{"ClaudeForge", filepath.Base(repo), "main", "guard blocked 1", "asked 1", "gate failed", "Opus 5.5", "+12", "-3"} {
+	for _, want := range []string{"Steelgate", filepath.Base(repo), "main", "guard blocked 1", "asked 1", "gate failed", "Opus 5.5", "+12", "-3"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("status line lacks %q: %s", want, line)
 		}
@@ -78,12 +78,12 @@ func TestStatusLineParts(t *testing.T) {
 func TestStatusLineCommandSurvivesBadInput(t *testing.T) {
 	var out bytes.Buffer
 	code := runStatusLine(IO{Stdin: strings.NewReader("not json"), Stdout: &out, Getenv: func(k string) string {
-		if k == "CLAUDEFORGE_HOME" {
+		if k == "STEELGATE_HOME" {
 			return filepath.Join(t.TempDir(), "missing", "deeper")
 		}
 		return ""
 	}}, nil)
-	if code != 0 || !strings.Contains(out.String(), "Forge") {
+	if code != 0 || !strings.Contains(out.String(), "gate") {
 		t.Fatalf("code %d, %q", code, out.String())
 	}
 }

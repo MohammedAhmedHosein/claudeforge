@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
 )
 
 func runHook(t *testing.T, event string, input map[string]any) map[string]any {
@@ -37,10 +37,10 @@ func TestReviewerAgentsCannotWrite(t *testing.T) {
 	cases := []struct {
 		agent, tool, command, want string
 	}{
-		{"claudeforge:code-reviewer", "Bash", "git diff HEAD", ""},
-		{"claudeforge:code-reviewer", "Bash", "touch /tmp/x; rm -rf src", "deny"},
-		{"claudeforge:security-reviewer", "Edit", "", "deny"},
-		{"claudeforge:backend-engineer", "Bash", "touch src/new.ts", ""},
+		{"steelgate:code-reviewer", "Bash", "git diff HEAD", ""},
+		{"steelgate:code-reviewer", "Bash", "touch /tmp/x; rm -rf src", "deny"},
+		{"steelgate:security-reviewer", "Edit", "", "deny"},
+		{"steelgate:backend-engineer", "Bash", "touch src/new.ts", ""},
 		{"", "Write", "", ""},
 	}
 	for _, c := range cases {
@@ -49,7 +49,7 @@ func TestReviewerAgentsCannotWrite(t *testing.T) {
 			t.Errorf("%s %s %q: got %q, want %q", c.agent, c.tool, c.command, got, c.want)
 		}
 	}
-	out := runHook(t, "pre-tool-use", map[string]any{"agent_type": "claudeforge:architect", "tool_name": "Bash", "tool_input": map[string]any{"command": "npm install left-pad"}})
+	out := runHook(t, "pre-tool-use", map[string]any{"agent_type": "steelgate:architect", "tool_name": "Bash", "tool_input": map[string]any{"command": "npm install left-pad"}})
 	if reason := out["hookSpecificOutput"].(map[string]any)["permissionDecisionReason"].(string); !strings.Contains(reason, "read-only") {
 		t.Fatalf("reason: %q", reason)
 	}

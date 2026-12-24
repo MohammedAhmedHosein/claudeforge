@@ -3,6 +3,8 @@ package guard
 import (
 	"regexp"
 	"strings"
+
+	"github.com/MohammedAhmedHosein/steelgate/internal/shell"
 )
 
 type askRule struct {
@@ -121,6 +123,91 @@ func cloudChange(name string, args []string) bool {
 			if gcloudVerbs[w] {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// steelgateAsk decides `steelgate catalog ...`: reading an online skill pulls third-party
+// instructions into the session, --authorized unlocks offensive-security skills, and turning online
+// search on sends words to skills.sh; all three are the user's call, and so is pointing the catalog
+// at another settings folder or skill server, or arguments only known at run time. Flags are read the way Go's
+// flag package reads them: one or two dashes, anywhere, with or without =value.
+func steelgateAsk(args, assignments []string) string {
+	if len(args) > 0 && (args[0] == "uninstall" || (args[0] == "rollback" && strings.Contains(strings.Join(args, " "), "across-rename"))) {
+		return "switches Steelgate off (its guard and checks stop until it is installed again)"
+	}
+	if len(args) > 0 && (args[0] == "update" || args[0] == "install" || args[0] == "setup") {
+		for _, a := range assignments {
+			if forgeLocation(a) {
+				return "takes Steelgate itself from another source or folder"
+			}
+		}
+	}
+	if len(args) == 0 || args[0] != "catalog" {
+		return ""
+	}
+	for _, a := range args {
+		if strings.ContainsAny(a, "$`{}*?[") || strings.Contains(a, shell.Runtime) {
+			return "has catalog arguments that are only known when it runs"
+		}
+	}
+	for _, a := range assignments {
+		if forgeLocation(a) {
+			return "points the catalog at other settings or another skill server"
+		}
+	}
+	var positional []string
+	online, authorized := false, false
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			positional = append(positional, a)
+			continue
+		}
+		name, value, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		on := !hasValue || !(value == "false" || value == "0" || value == "f" || value == "F" || value == "FALSE" || value == "False")
+		switch name {
+		case "online":
+			online = on
+		case "authorized":
+			authorized = on
+		case "tag", "from", "limit":
+			if !hasValue {
+				i++ // the next word is this flag's value
+			}
+		}
+	}
+	switch {
+	case authorized:
+		return "unlocks a restricted skill"
+	case online && len(positional) > 0 && positional[0] == "show":
+		return "reads a third-party skill from the internet"
+	case len(positional) > 1 && positional[0] == "online" && positional[1] == "on":
+		return "turns online skill search on"
+	}
+	return ""
+}
+
+// forgeLocation reports an assignment that moves Steelgate's settings, skill server, download source,
+// plugin source or program (under either name). Names are
+// compared without case because Windows treats environment names that way.
+func forgeLocation(assignment string) bool {
+	name, _, _ := strings.Cut(strings.ToUpper(assignment), "=")
+	if name == "HOME" || name == "USERPROFILE" {
+		return true
+	}
+	for _, prefix := range []string{"STEELGATE_", "CLAUDEFORGE_"} {
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		switch strings.TrimPrefix(name, prefix) {
+		case "HOME", "SKILLS_URL", "BASE_URL", "API_URL", "MARKETPLACE", "BIN":
+			return true
 		}
 	}
 	return false

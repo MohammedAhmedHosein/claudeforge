@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func call(t *testing.T, event, input string) (int, map[string]any, string, string) {
@@ -89,5 +90,29 @@ func TestNoAnswerPrintsNothing(t *testing.T) {
 	withHandlers(t, "session-end")
 	if _, out, _, _ := call(t, "session-end", `{}`); out != nil {
 		t.Fatalf("printed %v", out)
+	}
+}
+
+// The seventh security review: recording runs after the answer is printed, but Claude Code waits for
+// the process to end. A locked database must not keep the hook alive past its time limit.
+func TestSlowRecordingIsDroppedBeforeTheTimeLimit(t *testing.T) {
+	savedObservers, savedUntil := observers, observeUntil
+	t.Cleanup(func() { observers, observeUntil = savedObservers, savedUntil })
+	observeUntil = 300 * time.Millisecond
+	observers = []func(*Context, []*Result){func(*Context, []*Result) { time.Sleep(5 * time.Second) }}
+	withHandlers(t, "pre-tool-use", Handler{Name: "deny", Run: func(*Context) (*Result, error) {
+		return &Result{Decision: "deny", Reason: "no"}, nil
+	}})
+	start := time.Now()
+	code, out, _, home := call(t, "pre-tool-use", `{"tool_name":"Bash"}`)
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("the hook waited %v for recording", took)
+	}
+	if code != 0 || out == nil {
+		t.Fatalf("the answer must still be printed: %d %v", code, out)
+	}
+	log, _ := os.ReadFile(filepath.Join(home, "logs", "hook-errors.log"))
+	if !strings.Contains(string(log), "recording took too long") {
+		t.Fatalf("a skipped recording must be logged: %s", log)
 	}
 }

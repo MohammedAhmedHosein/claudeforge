@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
 )
 
 func TestLongBashOutputIsShortenedAndKeepsItsShape(t *testing.T) {

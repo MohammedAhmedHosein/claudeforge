@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/readonly"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/readonly"
 )
 
 func init() {

@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/integrations"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/integrations"
 )
 
 var protectedBranch = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)

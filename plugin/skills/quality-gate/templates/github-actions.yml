@@ -1,4 +1,4 @@
-# Template: replace every <...> with the project's own command (see `claudeforge gate detect`).
+# Template: replace every <...> with the project's own command (see `steelgate gate detect`).
 # Production needs a "production" environment with required reviewers in the repository settings.
 name: quality-gates
 

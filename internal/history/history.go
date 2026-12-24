@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/secrets"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
+	"github.com/MohammedAhmedHosein/steelgate/internal/secrets"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // Modes.
@@ -26,12 +26,17 @@ const (
 	Full     = "full"
 )
 
-// Config is the user's choice, kept in ~/.claudeforge/config.json.
+// Config is the user's choice, kept in ~/.steelgate/config.json.
 type Config struct {
 	History struct {
 		Mode          string `json:"mode"`
 		RetentionDays int    `json:"retentionDays"`
 	} `json:"history"`
+	// Online is opt-in: with SkillsSh on, Steelgate may send search words to skills.sh when the
+	// local catalog has no good match. Off by default; nothing else is ever sent.
+	Online struct {
+		SkillsSh bool `json:"skillsSh"`
+	} `json:"online"`
 }
 
 // LoadConfig reads the configuration; defaults are metadata mode and 30 days.
@@ -57,6 +62,7 @@ func SaveConfig(forgeHome string, c Config) error {
 		json.Unmarshal(data, &all)
 	}
 	all["history"] = c.History
+	all["online"] = c.Online
 	data, _ := json.MarshalIndent(all, "", "  ")
 	return fsutil.WriteAtomic(filepath.Join(forgeHome, "config.json"), append(data, '\n'), 0o600)
 }

@@ -1,4 +1,4 @@
-// Package tui is ClaudeForge's interactive terminal dashboard: an overview with charts, recent
+// Package tui is Steelgate's interactive terminal dashboard: an overview with charts, recent
 // sessions that can be resumed, guard decisions, quality gates and a live skill search. The CLI
 // fills Data from the local database; the dashboard only reads it and asks the CLI to run
 // commands (resume, gate run, catalog update, doctor) outside the dashboard.

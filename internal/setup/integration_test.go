@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/steelgate/internal/settings"
 )
 
 // Runs the real `claude plugin` commands against a throwaway CLAUDE_CONFIG_DIR.
@@ -39,7 +39,7 @@ func TestInstallAndUninstallWithRealClaude(t *testing.T) {
 		t.Fatalf("plugin not installed and enabled: %+v %v\n%s", status, err, log.String())
 	}
 	data, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json"))
-	for _, want := range []string{"Bash(git checkout *)", "Bash(rm -rf ~)", "skillListingBudgetFraction", "claudeforge@claudeforge"} {
+	for _, want := range []string{"Bash(git checkout *)", "Bash(rm -rf ~)", "skillListingBudgetFraction", "steelgate@steelgate"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("settings.json lacks %q:\n%s", want, data)
 		}
@@ -89,7 +89,7 @@ func TestChoicesSurviveUpdatesWithRealClaude(t *testing.T) {
 	if _, err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	o.Choices = nil // a later `claudeforge update` passes no choices
+	o.Choices = nil // a later `steelgate update` passes no choices
 	if _, err := Install(o); err != nil {
 		t.Fatal(err)
 	}

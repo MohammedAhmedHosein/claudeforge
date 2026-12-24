@@ -69,3 +69,8 @@ Sanitized summaries of the development conversation: decisions and outcomes, no 
 - Next: a more capable dashboard, and better skill selection from the agentic-awesome-skills catalog, measured on a set of real prompts.
 - The user asked for a more powerful, interactive dashboard and an easy setup; both were folded into 0.2.0 so the user updates once.
 - The user's goal: ClaudeForge should bring all of agentic-awesome-skills into one place and pick the right skill for each prompt. Decided: keep the catalog searchable rather than installing about 3,600 skills into Claude Code (each installed skill's description is loaded into every session); include the catalog in the guided setup; skills keep their own names; quarantined and restricted skills stay gated. Skill selection was then measured and improved.
+
+## Renamed to Steelgate (0.3.0)
+
+The name ClaudeForge turned out to be used by another Claude Code project, so the owner chose Steelgate after checking GitHub, npm, PyPI, Homebrew and a web search. Entries above keep the old name as history. Existing installs move over by themselves (`claudeforge update`), with the old command name and variables working until 0.5.0. Two independent reviews of the rename found a guard bypass through `steelgate run` (older than the rename), a rollback path that could leave reviewer agents unrestricted, and cases where both plugins stayed installed; all were fixed with tests before release.
+

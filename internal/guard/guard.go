@@ -1,4 +1,4 @@
-// Package guard is ClaudeForge's deterministic safety policy for shell commands and file writes.
+// Package guard is Steelgate's deterministic safety policy for shell commands and file writes.
 //
 // "deny" is for actions never acceptable from an agent (wiping a home folder, force-pushing a
 // protected branch, sending a secrets file). "ask" is for high-risk actions the user may want
@@ -11,13 +11,15 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/secrets"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/shell"
+	"github.com/MohammedAhmedHosein/steelgate/internal/secrets"
+	"github.com/MohammedAhmedHosein/steelgate/internal/shell"
 )
 
 // Verdict is the guard's answer; an empty Decision means the command is fine.
@@ -25,6 +27,8 @@ type Verdict struct{ Decision, Reason string }
 
 var (
 	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
+	rootGlob     = regexp.MustCompile(`^(/|~/|\$\{?HOME\}?/)[^/]*[*?\[]`)                             // /*/, /?, /U*, ~/D*: a wildcard in the first folder
+	wholeTop     = regexp.MustCompile(`^(/[^/]*[*?\[]|(~|\$\{?HOME\}?)/\.?([*?]+|\[[^\]/]*\])(/|$))`) // any wildcard at the disk's top, or all of home
 	systemDirs   = regexp.MustCompile(`(?i)^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|\$env:(USERPROFILE|HOMEDRIVE|SystemRoot)/?\*?|[a-z]:/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?|[a-z]:/(Windows|Users|Program Files[^/]*|ProgramData)(/[^/]*)?/?\*?)$`)
 	homeFolder   = regexp.MustCompile(`^(~|\$\{?HOME\}?|/Users/[^/]+|/home/[^/]+)/([^/*]+)/?\*?$`)
 	personal     = set("Desktop Documents Downloads Pictures Movies Music .ssh .claude .config .gnupg .aws .kube")
@@ -64,15 +68,84 @@ func set(words string) map[string]bool {
 }
 
 // Command checks a shell command line run in cwd.
-func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
+func Command(command, cwd string) Verdict {
+	if len(command) > maxCommand {
+		return Verdict{"ask", "it is too long to check in time"}
+	}
+	return withinTime(func() Verdict { return inspect(command, cwd, 0) })
+}
+
+// checkTime is how long a check may take. The hook has 10 seconds, and when it runs out Claude Code
+// goes ahead unchecked; a check that is not finished in time asks instead.
+var checkTime = 4 * time.Second
+
+// withinTime runs a check with checkTime as its limit. A check that panics asks too: inside the
+// goroutine no other recovery would see it, and a crashed hook lets the command through.
+func withinTime(check func() Verdict) Verdict {
+	done := make(chan Verdict, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- Verdict{"ask", "the guard could not check it"}
+			}
+		}()
+		done <- check()
+	}()
+	timer := time.NewTimer(checkTime)
+	defer timer.Stop()
+	select {
+	case v := <-done:
+		return v
+	case <-timer.C:
+		return Verdict{"ask", "it takes too long to check"}
+	}
+}
+
+// maxCommand bounds the work per check, which grows with nesting, so the hook answers within its
+// timeout: beyond it Claude Code would go ahead unchecked.
+const maxCommand = 200_000
 
 // PowerShell checks a command for the PowerShell tool. Backslashes are path separators there, not
 // escapes, so paths are normalised to forward slashes before the shared checks run.
 func PowerShell(command, cwd string) Verdict {
-	return inspect(strings.ReplaceAll(command, `\`, "/"), cwd, 0)
+	if len(command) > maxCommand {
+		return Verdict{"ask", "it is too long to check in time"}
+	}
+	return withinTime(func() Verdict { return powerShell(command, cwd) })
 }
 
+// powerShell checks a PowerShell command; nested checks call it directly, inside the caller's time.
+func powerShell(command, cwd string) Verdict {
+	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
+	command = strings.ReplaceAll(command, "`", "")          // ` escapes letters in names: i`ex, R`emove-Item
+	if psRunsText.MatchString(command) {
+		return Verdict{"ask", "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
+	}
+	if locationName.MatchString(command) {
+		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+	}
+	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
+}
+
+// locationName is one of Steelgate's location variables under either name. PowerShell can set an
+// environment variable in too many ways ($env:, ${env:}, Set-Item, New-Item, .NET calls, names held in
+// variables) to tell them apart, so any PowerShell command naming one asks.
+var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)\b`)
+
+// psBlockComment is a PowerShell block comment; psRunsText finds PowerShell running code held in text
+// (Invoke-Expression, Invoke-Command, script blocks made from strings, encoded commands) or handing a
+// command to another shell, none of which the shared checks can see into.
+var (
+	psBlockComment = regexp.MustCompile(`(?s)<#.*?#>`)
+	psRunsText     = regexp.MustCompile(`(?i)\b(iex|icm|invoke-expression|invoke-command|start-job|start-threadjob)\b|\.invoke\(|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|(^|[\s;|&(])(powershell|pwsh)(\.exe)?\b|\bcmd(\.exe)?\b[^\n;|]*\s/[a-z/:]*[ckr]\b|start-process\b[^\n;|]*\b(cmd|powershell|pwsh)\b`)
+)
+
 func inspect(command, cwd string, depth int) Verdict {
+	return inspectAs(command, cwd, depth, true)
+}
+
+// inspectAs checks command; asBash adds bash's own reading of it (PowerShell commands skip that).
+func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 	if depth > 4 {
 		return Verdict{"ask", "it nests shells too deeply to check"}
 	}
@@ -80,7 +153,7 @@ func inspect(command, cwd string, depth int) Verdict {
 	inner, flat := shell.Substitutions(text)
 	var verdicts []Verdict
 	for _, in := range inner {
-		verdicts = append(verdicts, inspect(in, cwd, depth+1))
+		verdicts = append(verdicts, inspectAs(in, cwd, depth+1, false) /* bash's reading of the whole command already covers $(...) */)
 	}
 	if forkBomb.MatchString(text) {
 		return Verdict{"deny", "it is a fork bomb"}
@@ -103,22 +176,44 @@ func inspect(command, cwd string, depth int) Verdict {
 		}
 		switch {
 		case readBy(shell.Shells) || words["ssh"]:
-			verdicts = append(verdicts, inspect(doc.Body, cwd, depth+1))
+			verdicts = append(verdicts, inspectAs(doc.Body, cwd, depth+1, asBash))
 		case readBy(sqlClients):
 			verdicts = append(verdicts, checkSQL(doc.Body, command))
+		default:
+			// Usually text for a file or a program, but if this was not really a heredoc the shell
+			// runs these lines: anything dangerous in them is the user's call (fail closed).
+			// Checked line by line, not as bash: it is usually text, which need not be valid bash.
+			if v := inspectAs(doc.Body, cwd, depth+1, false); v.Decision != "" {
+				verdicts = append(verdicts, Verdict{"ask", "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
+			}
 		}
 	}
 	previous := ""
 	var before []string
 	for _, seg := range shell.Segments(flat) {
 		c := shell.Unwrap(seg.Argv, isTool)
+		// Case-insensitive file systems (macOS, Windows) run GIT or steelgate.EXE as git and
+		// steelgate, so names are compared in lower case.
+		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
+		// A quoted word spanning lines: if the shell reads its quotes differently from this parser
+		// (comments, $'...' escapes, odd heredoc forms), its lines run as commands. Fail closed.
+		for _, a := range seg.Argv {
+			if strings.Contains(a, "\n") {
+				if v := inspectAs(a, cwd, depth+1, false); v.Decision != "" {
+					verdicts = append(verdicts, Verdict{"ask", "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
+				}
+			}
+		}
+		if steelgate(c.Program) && len(c.Args) > 0 && (c.Args[0] == "catalog" || c.Args[0] == "run") && fedByXargs(seg.Argv) {
+			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
+		}
 		if seg.Op == "|" {
 			if (previous == "curl" || previous == "wget") && (shell.Shells[c.Program] || interpreter[c.Program]) && len(nonFlags(c.Args)) == 0 {
 				verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
 			}
 			if sqlClients[c.Program] {
-				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command))
+				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command), sqlShellEscape(strings.Join(before, " ")))
 			}
 			if c.Program == "curl" || c.Program == "wget" || c.Program == "nc" || c.Program == "ssh" {
 				for _, a := range before {
@@ -129,6 +224,9 @@ func inspect(command, cwd string, depth int) Verdict {
 			}
 		}
 		previous, before = c.Program, c.Args
+	}
+	if asBash {
+		verdicts = append(verdicts, bashChecks(command, cwd, depth)...)
 	}
 	for _, wanted := range []string{"deny", "ask"} {
 		for _, v := range verdicts {
@@ -156,7 +254,7 @@ func isTool(name string) bool {
 }
 
 func check(c shell.Command, cwd, command string, depth int) Verdict {
-	program, args := c.Program, c.Args
+	program, args := strings.TrimSuffix(strings.ToLower(c.Program), ".exe"), c.Args // also lower case when called directly
 	rest := strings.Join(args, " ")
 	if shell.Shells[program] {
 		for i, a := range args {
@@ -252,6 +350,71 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
 		return Verdict{"ask", "it affects the whole computer"}
+	}
+	if program == "" { // only assignments: with `set -a` (or a later export) they reach the commands that follow
+		for _, a := range c.Assignments {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
+				return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+			}
+		}
+	}
+	if program == "printf" || program == "read" || program == "mapfile" || program == "readarray" {
+		for _, a := range args { // printf -v NAME, read NAME: with `set -a` these reach the commands that follow
+			if locationName.MatchString(a) && forgeLocation(a+"=") {
+				return Verdict{"ask", "it sets one of Steelgate's location variables"}
+			}
+		}
+	}
+	if program == "export" || program == "declare" || program == "typeset" || program == "setx" || program == "local" || program == "readonly" {
+		for _, a := range args {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
+				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
+			}
+		}
+	}
+	if program == "claude" && len(args) >= 3 && args[0] == "plugin" && (args[1] == "uninstall" || args[1] == "remove" || args[1] == "disable" ||
+		(args[1] == "marketplace" && (args[2] == "remove" || args[2] == "rm"))) {
+		for _, a := range args[2:] {
+			if !strings.HasPrefix(a, "-") && (strings.HasPrefix(a, "steelgate") || strings.HasPrefix(a, "claudeforge")) {
+				return Verdict{"ask", "it switches Steelgate off (its guard and checks stop until it is installed again)"}
+			}
+		}
+	}
+	if steelgate(name) {
+		if len(args) > 0 && args[0] == "run" {
+			// `steelgate run` runs its arguments (one argument as a shell script): judge them as
+			// the command they are.
+			inner := args[1:]
+			if len(inner) > 0 && inner[0] == "--" {
+				inner = inner[1:]
+			}
+			for _, a := range c.Assignments {
+				if forgeLocation(a) {
+					return Verdict{"ask", "it moves Steelgate's settings, skill server or download source for the command it runs"}
+				}
+			}
+			switch len(inner) {
+			case 0:
+				return Verdict{}
+			case 1:
+				// Windows runs one argument with cmd /C, which reads quotes, ^ and % its own way.
+				if goos == "windows" && strings.ContainsAny(inner[0], "'\"^%") {
+					return Verdict{"ask", "cmd reads this command's quotes and escapes differently from how it can be checked"}
+				}
+				return inspect(inner[0], cwd, depth+1)
+			default:
+				// Windows runs .cmd and .bat programs through cmd, which may split & | < > ^ % inside
+				// arguments.
+				if goos == "windows" && strings.ContainsAny(strings.Join(inner, " "), "&|<>^%\"") {
+					return Verdict{"ask", "cmd may read this command's arguments differently from how they can be checked"}
+				}
+				return inspect(shellJoin(inner), cwd, depth+1)
+			}
+		}
+		if reason := steelgateAsk(args, c.Assignments); reason != "" {
+			return Verdict{"ask", "it " + reason}
+		}
+		return Verdict{}
 	}
 	if dryRun.MatchString(rest) {
 		return Verdict{}
@@ -391,7 +554,7 @@ func checkRm(args []string) Verdict {
 		case strings.HasPrefix(a, "-"):
 			name := lower[1:] // PowerShell parameters may be abbreviated: -r, -rec, -recurse
 			recursive = recursive || (len(name) >= 1 && strings.HasPrefix("recurse", name))
-		case len(a) == 2 && a[0] == '/':
+		case len(a) == 2 && a[0] == '/' && (a[1]|0x20) >= 'a' && (a[1]|0x20) <= 'z': // a Windows switch; /* is a target
 			recursive = recursive || lower == "/s" // del /s, rd /s
 		default:
 			targets = append(targets, a)
@@ -401,6 +564,13 @@ func checkRm(args []string) Verdict {
 		return Verdict{}
 	}
 	for _, t := range targets {
+		t = cleanTarget(t)
+		if wholeTop.MatchString(t) {
+			return Verdict{"deny", "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+		}
+		if rootGlob.MatchString(t) { // ~/*.log, ~/build-*: maybe meant, but it reaches folders in your home
+			return Verdict{"ask", "it deletes everything a wildcard matches in your home folder (" + t + ")"}
+		}
 		if systemDirs.MatchString(t) {
 			return Verdict{"deny", "it deletes a system or home folder (" + t + ")"}
 		}
@@ -696,4 +866,61 @@ func Write(path, content string) Verdict {
 		return Verdict{"deny", "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
 	}
 	return Verdict{}
+}
+
+// fedByXargs reports a command run by xargs or parallel, whose last arguments come from input.
+func fedByXargs(argv []string) bool {
+	for _, a := range argv {
+		switch strings.TrimSuffix(strings.ToLower(filepath.Base(a)), ".exe") {
+		case "xargs", "parallel":
+			return true
+		case "steelgate", "claudeforge":
+			return false
+		}
+	}
+	return false
+}
+
+// steelgate reports the Steelgate command under its current or its former name (claudeforge,
+// until 0.5.0): both run the same program.
+func steelgate(program string) bool {
+	program = strings.TrimSuffix(strings.TrimSuffix(program, ".previous"), ".exe") // the rollback copies run it too
+	return program == "steelgate" || program == "claudeforge"
+}
+
+// goos is the system commands run on; tests set it to check Windows rules.
+var goos = runtime.GOOS
+
+// shellJoin rebuilds a command line from parsed arguments, quoting the ones that need it.
+func shellJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		if a != "" && regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./~-]+$`).MatchString(a) {
+			quoted[i] = a
+		} else {
+			quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(quoted, " ")
+}
+
+// cleanTarget folds the spellings of a path that name the same folder (//*, /./*, ~//*, /., /tmp/../*) so the
+// checks see the folder rm would reach. A leading ~ or $HOME stays as it is.
+func cleanTarget(t string) string {
+	if t == "" {
+		return t
+	}
+	// path.Clean would let .. cancel ~ out (~/../me/* would become me/*). Home stands in as a real
+	// folder under /Users, so going above it reaches /Users, which the checks protect.
+	const home = "/Users/~home"
+	for _, prefix := range []string{"${HOME}", "$HOME", "~"} {
+		if t == prefix || strings.HasPrefix(t, prefix+"/") {
+			c := path.Clean(home + t[len(prefix):])
+			if c == home || strings.HasPrefix(c, home+"/") {
+				return prefix + c[len(home):]
+			}
+			return c
+		}
+	}
+	return path.Clean(t)
 }

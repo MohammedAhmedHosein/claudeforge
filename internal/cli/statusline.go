@@ -9,17 +9,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
 func init() {
-	Register(&Command{Name: "statusline", Summary: "print the ClaudeForge status line (Claude Code runs this)", Hidden: true, Run: runStatusLine})
+	Register(&Command{Name: "statusline", Summary: "print the Steelgate status line (Claude Code runs this)", Hidden: true, Run: runStatusLine})
 }
 
-// statusInput is the part of Claude Code's status line input that ClaudeForge reads.
+// statusInput is the part of Claude Code's status line input that Steelgate reads.
 type statusInput struct {
 	SessionID string `json:"session_id"`
 	Cwd       string `json:"cwd"`
@@ -50,7 +50,7 @@ func runStatusLine(io IO, args []string) int {
 		cwd, _ = os.Getwd()
 	}
 	p := term.New(io.Stdout, func(k string) string {
-		if k == "CLAUDEFORGE_STYLE" && io.Getenv(k) == "" {
+		if k == "STEELGATE_STYLE" && io.Getenv(k) == "" {
 			return "fancy" // Claude Code renders colour in the status bar
 		}
 		return io.Getenv(k)
@@ -68,7 +68,7 @@ func readAll(r io.Reader) ([]byte, error) {
 
 func statusLine(p *term.Printer, forgeHome, cwd string, in statusInput) string {
 	sep := p.Dim(" │ ")
-	parts := []string{p.Bold(p.Paint(term.Violet, "Claude") + p.Paint(term.Cyan, "Forge"))}
+	parts := []string{p.Bold(p.Paint(term.Violet, "Steel") + p.Paint(term.Cyan, "gate"))}
 	root, branch := gitInfo(cwd)
 	gateRoot := root
 	if branch == "" && !isRepo(root) {

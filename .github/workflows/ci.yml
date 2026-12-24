@@ -55,5 +55,5 @@ jobs:
         run: claude plugin validate --strict plugin && claude plugin validate --strict .
       - name: Install and uninstall with the real claude CLI
         run: |
-          go build -o bin/claudeforge ./cmd/claudeforge
+          go build -o bin/steelgate ./cmd/steelgate
           PATH="$PWD/bin:$PATH" go test -tags integration -count=1 ./internal/setup/

@@ -1,1 +1,12 @@
-["thanks, that works now", "fix the typo in the README title", "what does this function do?", "rename the variable foo to count in utils.ts", "run the tests again please", "ok continue", "explain the error above"]
+[
+ "thanks, that works now",
+ "fix the typo in the README title",
+ "what does this function do?",
+ "rename the variable foo to count in utils.ts",
+ "run the tests again please",
+ "ok continue",
+ "explain the error above",
+ "Which model are you running right now?",
+ "Do you support Windows line endings?",
+ "Does the release include the docs?"
+]

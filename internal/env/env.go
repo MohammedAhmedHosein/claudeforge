@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -13,7 +14,7 @@ import (
 	"time"
 )
 
-// MinClaude is the oldest Claude Code version whose hook and plugin features ClaudeForge relies on
+// MinClaude is the oldest Claude Code version whose hook and plugin features Steelgate relies on
 // (exec-form hooks, agent_type in hook input, updatedToolOutput, plugin validate --strict).
 // Development and tests used 2.1.353.
 const MinClaude = "2.1.300"
@@ -40,13 +41,44 @@ func ClaudeDir(getenv Getenv) string {
 	return filepath.Join(home(getenv), ".claude")
 }
 
-// ForgeHome is ClaudeForge's own data folder: $CLAUDEFORGE_HOME or ~/.claudeforge.
+// ForgeHome is Steelgate's own data folder: $STEELGATE_HOME or ~/.steelgate. Until 0.5.0 it falls
+// back to ClaudeForge's folder (the former name) while that one holds the data and the new one does
+// not yet; `steelgate install` moves it.
 func ForgeHome(getenv Getenv) string {
+	if dir := getenv("STEELGATE_HOME"); dir != "" {
+		return dir
+	}
+	dir := filepath.Join(home(getenv), ".steelgate")
+	if legacy := LegacyHome(getenv); !exists(filepath.Join(dir, "forge.db")) && exists(filepath.Join(legacy, "forge.db")) {
+		return legacy
+	}
+	return dir
+}
+
+// NewHome is where Steelgate keeps its data once any old folder has moved: $STEELGATE_HOME or
+// ~/.steelgate, without ForgeHome's fallback.
+func NewHome(getenv Getenv) string {
+	if dir := getenv("STEELGATE_HOME"); dir != "" {
+		return dir
+	}
+	return filepath.Join(home(getenv), ".steelgate")
+}
+
+// LegacyHome is the data folder of ClaudeForge, Steelgate's former name.
+func LegacyHome(getenv Getenv) string {
 	if dir := getenv("CLAUDEFORGE_HOME"); dir != "" {
 		return dir
 	}
 	return filepath.Join(home(getenv), ".claudeforge")
 }
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// UserHome is the user's home folder: $HOME, then %USERPROFILE%.
+func UserHome(getenv Getenv) string { return home(getenv) }
 
 func home(getenv Getenv) string {
 	for _, name := range []string{"HOME", "USERPROFILE"} {
@@ -54,8 +86,14 @@ func home(getenv Getenv) string {
 			return dir
 		}
 	}
-	dir, _ := os.UserHomeDir()
-	return dir
+	if dir, _ := os.UserHomeDir(); dir != "" {
+		return dir
+	}
+	// With HOME unset, ask the system rather than fall back to a folder relative to the project.
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		return u.HomeDir
+	}
+	return "" // unknown: cli.Main refuses to start rather than use a shared or relative folder
 }
 
 // OptionalTools are looked up on PATH; none of them is required.
@@ -64,7 +102,7 @@ var OptionalTools = []string{"git", "gh", "cosign", "rtk", "graphify", "typescri
 // Detect gathers the report. It never fails; missing things are empty.
 func Detect(getenv Getenv) Report {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, ClaudeDir: ClaudeDir(getenv), ForgeHome: ForgeHome(getenv), Tools: map[string]string{}}
-	r.SelfPath, _ = exec.LookPath("claudeforge")
+	r.SelfPath, _ = exec.LookPath("steelgate")
 	if path, err := exec.LookPath("claude"); err == nil {
 		r.ClaudePath = path
 		r.ClaudeVersion = claudeVersion(path)

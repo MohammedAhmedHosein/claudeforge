@@ -24,7 +24,7 @@ func Detect(claudeDir, project string) []Status {
 	rtk := Status{Name: "RTK (command output filter)"}
 	switch _, err := exec.LookPath("rtk"); {
 	case err != nil:
-		rtk.State, rtk.Advice = "missing", "optional; ClaudeForge already shortens long output itself"
+		rtk.State, rtk.Advice = "missing", "optional; Steelgate already shortens long output itself"
 	case strings.Contains(string(settings), "rtk hook"):
 		rtk.State, rtk.Advice = "active", "RTK rewrites shell commands before they run, so permission rules see the rewritten command; check that your ask and deny rules still match"
 	default:
@@ -37,7 +37,7 @@ func Detect(claudeDir, project string) []Status {
 	_, graphErr := os.Stat(filepath.Join(project, "graphify-out", "graph.json"))
 	switch {
 	case err != nil:
-		graph.State, graph.Advice = "missing", "optional; `claudeforge map` gives a lighter dependency map without it"
+		graph.State, graph.Advice = "missing", "optional; `steelgate map` gives a lighter dependency map without it"
 	case graphErr == nil:
 		graph.State, graph.Advice = "active", "graph found in graphify-out/; `graphify query` answers structure questions without reading files"
 	default:

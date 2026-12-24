@@ -14,15 +14,21 @@ import (
 func TestSetupChoicesToggleAndHistoryCycles(t *testing.T) {
 	var m tea.Model = NewSetup(SetupInfo{Version: "v9", Claude: "2.1.355"}, nil)
 	v := m.View()
-	for _, want := range []string{"Let's set up ClaudeForge", "Permission rules", "status line", "skill catalog", "metadata"} {
+	for _, want := range []string{"Let's set up Steelgate", "Permission rules", "status line", "skill catalog", "metadata"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("first screen lacks %q", want)
 		}
 	}
-	m = run(m, "down", " ", "down", "down", "down", "down", "right") // untick rules, move to history, metadata -> full
+	if m.(Setup).choices.OnlineSkills {
+		t.Fatal("online skill search must be off by default")
+	}
+	m = run(m, "down", " ", "down", "down", "down", "down", " ", "down", "right") // untick rules, tick online search, history metadata -> full
 	s := m.(Setup)
-	if s.choices.Rules || !s.choices.StatusLine || s.choices.History != "full" {
+	if s.choices.Rules || !s.choices.StatusLine || !s.choices.OnlineSkills || s.choices.History != "full" {
 		t.Fatalf("choices: %+v", s.choices)
+	}
+	if !strings.Contains(m.View(), "Online skill search") {
+		t.Fatal("the online option is not shown")
 	}
 	if _, cmd := m.Update(key("q")); cmd == nil || !m.(Setup).Cancelled && func() bool { _, ok := cmd().(tea.QuitMsg); return !ok }() {
 		t.Fatal("q should cancel")
@@ -34,7 +40,7 @@ func TestSetupRunsAndShowsEachStep(t *testing.T) {
 	finished := make(chan struct{})
 	runFn := func(c Choices, w io.Writer) error {
 		fmt.Fprintln(w, "Backed up: your Claude Code settings")
-		fmt.Fprintln(w, "warning: claudeforge is not on PATH")
+		fmt.Fprintln(w, "warning: steelgate is not on PATH")
 		got <- c
 		close(finished)
 		return nil
@@ -55,7 +61,7 @@ func TestSetupRunsAndShowsEachStep(t *testing.T) {
 		t.Fatalf("defaults not used: %+v", c)
 	}
 	v := final.View()
-	for _, want := range []string{"Backed up", "not on PATH", "ClaudeForge is ready"} {
+	for _, want := range []string{"Backed up", "not on PATH", "Steelgate is ready"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("final screen lacks %q:\n%s", want, v)
 		}
@@ -63,7 +69,7 @@ func TestSetupRunsAndShowsEachStep(t *testing.T) {
 }
 
 func TestProgressLine(t *testing.T) {
-	if !strings.Contains(progressLine("Plugin: claudeforge@claudeforge installed"), "✅") ||
+	if !strings.Contains(progressLine("Plugin: steelgate@steelgate installed"), "✅") ||
 		!strings.Contains(progressLine("warning: x"), "🟡") || !strings.Contains(progressLine("error: x"), "❌") {
 		t.Fatal("progress lines are not marked")
 	}

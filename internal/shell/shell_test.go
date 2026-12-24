@@ -83,3 +83,21 @@ func TestUnwrap(t *testing.T) {
 		t.Errorf("yarn tool: %+v", c)
 	}
 }
+
+func TestQuotedHeredocMarkersStartNothing(t *testing.T) {
+	hidden := "git -c 'x.y=<<EOF \n' push --force origin main '\nEOF\n'"
+	text, docs := SplitHeredocs(hidden)
+	if len(docs) != 0 || !strings.Contains(text, "push --force origin main") {
+		t.Fatalf("a quoted << must not hide the rest of the command: %q %v", text, docs)
+	}
+	quotedSub := "git commit -m \"$(cat <<'EOF'\nfix: it's done\nEOF\n)\" && git push --force origin main"
+	text, docs = SplitHeredocs(quotedSub)
+	if len(docs) != 1 || !strings.Contains(text, "git push --force origin main") {
+		t.Fatalf("a heredoc inside \"$(...)\" is real, and what follows stays checked: %q %d", text, len(docs))
+	}
+	real := "cat <<'EOF' > notes.txt\ndon't panic\nEOF\npython3 - <<EOF\nprint(1)\nEOF"
+	text, docs = SplitHeredocs(real)
+	if len(docs) != 2 || strings.Contains(text, "panic") || strings.Contains(text, "print(1)") {
+		t.Fatalf("real heredocs, even after a body with an apostrophe, must still be found: %q %d", text, len(docs))
+	}
+}

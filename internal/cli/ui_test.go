@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func seeded(t *testing.T) *store.DB {

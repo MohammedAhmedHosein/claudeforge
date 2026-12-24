@@ -1,15 +1,15 @@
 #!/bin/sh
-# ClaudeForge plugin launcher.
+# Steelgate plugin launcher.
 #
-# The plugin's hooks and Claude's Bash tool run this script. It starts the claudeforge program:
-# the one named by CLAUDEFORGE_BIN (an absolute path), the first on PATH, or the one in
-# ~/.local/bin or ~/.claudeforge/bin. When there is none (after a plugin-only install), it
-# installs the release that matches this plugin into ~/.claudeforge/bin with the bundled
+# The plugin's hooks and Claude's Bash tool run this script. It starts the steelgate program:
+# the one named by STEELGATE_BIN (an absolute path), the first on PATH, or the one in
+# ~/.local/bin or ~/.steelgate/bin. When there is none (after a plugin-only install), it
+# installs the release that matches this plugin into ~/.steelgate/bin with the bundled
 # installer, checking the download against the SHA-256 checksums pinned in this plugin
 # (checksums.txt, written when the release was built), so the program is tied to the plugin
 # version you installed. It changes nothing else: not PATH, not settings. If that is impossible,
 # hooks let Claude Code carry on and Claude Code shows why (details in
-# ~/.claudeforge/bin/install.log).
+# ~/.steelgate/bin/install.log).
 set -u
 self=$0
 home=${HOME:-}
@@ -17,10 +17,10 @@ root=${CLAUDE_PLUGIN_ROOT:-}
 if [ -z "$root" ] || [ ! -f "$root/.claude-plugin/plugin.json" ]; then
   root=$(CDPATH='' cd -P -- "$(dirname -- "$self")/.." 2>/dev/null && pwd) || root=
 fi
-forge_home=${CLAUDEFORGE_HOME:-$home/.claudeforge}
-exe=claudeforge
+forge_home=${STEELGATE_HOME:-$home/.steelgate}
+exe=steelgate
 windows=
-case "${OS:-}" in Windows_NT) exe=claudeforge.exe windows=1 ;; esac
+case "${OS:-}" in Windows_NT) exe=steelgate.exe windows=1 ;; esac
 
 found=
 pick() { # a usable program that is neither this script nor another copy of the launcher
@@ -29,8 +29,8 @@ pick() { # a usable program that is neither this script nor another copy of the 
   [ -f "${1%/*}/../.claude-plugin/plugin.json" ] && return 1
   found=$1
 }
-case "${CLAUDEFORGE_BIN:-}" in
-  /* | [A-Za-z]:*) pick "$CLAUDEFORGE_BIN" || true ;; # only an absolute path, never one relative to the project
+case "${STEELGATE_BIN:-}" in
+  /* | [A-Za-z]:*) pick "$STEELGATE_BIN" || true ;; # only an absolute path, never one relative to the project
 esac
 if [ -z "$found" ]; then
   set -f
@@ -47,7 +47,7 @@ if [ -z "$found" ]; then
   pick "$home/.local/bin/$exe" || pick "$forge_home/bin/$exe" || true
 fi
 if [ -z "$found" ] && [ -n "$windows" ] && [ -n "${LOCALAPPDATA:-}" ]; then
-  pick "$(cygpath -u "$LOCALAPPDATA" 2>/dev/null)/Programs/claudeforge/bin/$exe" || true # the full installer's folder
+  pick "$(cygpath -u "$LOCALAPPDATA" 2>/dev/null)/Programs/steelgate/bin/$exe" || true # the full installer's folder
 fi
 
 # Downloads happen only at session start or when a person runs a command, never inside the short
@@ -85,12 +85,12 @@ bootstrap() {
   trap 'rmdir "$lock" 2>/dev/null' EXIT
   trap 'rmdir "$lock" 2>/dev/null; exit 130' INT TERM HUP
   if [ -n "$windows" ]; then
-    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_NO_PREREQS=1 \
-      CLAUDEFORGE_NO_PATH=1 CLAUDEFORGE_STYLE=plain CLAUDEFORGE_CHECKSUMS_FILE="$(cygpath -w "$root/checksums.txt")" \
+    STEELGATE_VERSION="v$version" STEELGATE_INSTALL_DIR="$(cygpath -w "$forge_home/bin")" STEELGATE_NO_SETUP=1 STEELGATE_NO_PREREQS=1 \
+      STEELGATE_NO_PATH=1 STEELGATE_STYLE=plain STEELGATE_CHECKSUMS_FILE="$(cygpath -w "$root/checksums.txt")" \
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" </dev/null >"$log" 2>&1
   else
-    CLAUDEFORGE_VERSION="v$version" CLAUDEFORGE_INSTALL_DIR="$forge_home/bin" CLAUDEFORGE_NO_SETUP=1 CLAUDEFORGE_NO_PREREQS=1 CLAUDEFORGE_STYLE=plain \
-      CLAUDEFORGE_CHECKSUMS_FILE="$root/checksums.txt" sh "$root/scripts/install.sh" </dev/null >"$log" 2>&1
+    STEELGATE_VERSION="v$version" STEELGATE_INSTALL_DIR="$forge_home/bin" STEELGATE_NO_SETUP=1 STEELGATE_NO_PREREQS=1 STEELGATE_STYLE=plain \
+      STEELGATE_CHECKSUMS_FILE="$root/checksums.txt" sh "$root/scripts/install.sh" </dev/null >"$log" 2>&1
   fi
   status=$?
   rmdir "$lock" 2>/dev/null
@@ -113,7 +113,7 @@ notice() {
     # the last meaningful line: PowerShell adds "+ ..." and "At ..." trailers after the error itself
     reason=$(grep -v -e '^[[:space:]]*+' -e '^At ' -e '^[[:space:]]*$' "$forge_home/bin/install.log" 2>/dev/null | tail -n 1)
   fi
-  printf '{"systemMessage":"ClaudeForge could not start its helper program (%s), so its guard and checks are off for now. It tries again at the next session start; details: %s. To install it yourself: curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/claudeforge/main/install/install.sh | sh"}\n' \
+  printf '{"systemMessage":"Steelgate could not start its helper program (%s), so its guard and checks are off for now. It tries again at the next session start; details: %s. To install it yourself: curl -fsSL https://raw.githubusercontent.com/MohammedAhmedHosein/steelgate/main/install/install.sh | sh"}\n' \
     "$(json_text "${reason:-the program is not installed yet}")" "$(json_text "$forge_home/bin/install.log")"
 }
 
@@ -129,8 +129,8 @@ fi
 
 if [ -z "$found" ] && [ -n "$may_download" ] && [ -n "$root" ] && bootstrap; then
   found="$forge_home/bin/$exe"
-  CLAUDEFORGE_JUST_INSTALLED="$forge_home/bin"
-  export CLAUDEFORGE_JUST_INSTALLED
+  STEELGATE_JUST_INSTALLED="$forge_home/bin"
+  export STEELGATE_JUST_INSTALLED
 fi
 
 if [ -z "$found" ] || ! [ -x "$found" ]; then
@@ -147,8 +147,8 @@ if [ -z "$found" ] || ! [ -x "$found" ]; then
     esac
     exit 0 # never block Claude Code because the helper is missing
   fi
-  [ "${1:-}" = statusline ] && { echo "ClaudeForge: helper not installed"; exit 0; }
-  echo "claudeforge: the claudeforge program is not installed and could not be downloaded; see https://github.com/MohammedAhmedHosein/claudeforge#install" >&2
+  [ "${1:-}" = statusline ] && { echo "Steelgate: helper not installed"; exit 0; }
+  echo "steelgate: the steelgate program is not installed and could not be downloaded; see https://github.com/MohammedAhmedHosein/steelgate#install" >&2
   exit 1
 fi
 exec "$found" "$@"

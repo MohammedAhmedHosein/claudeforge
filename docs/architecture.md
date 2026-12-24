@@ -1,6 +1,6 @@
 # Architecture
 
-ClaudeForge has two parts that ship together: a **native Claude Code plugin** (the integration surface) and a **Go CLI** (the engine that the plugin's hooks call and that users run directly).
+Steelgate has two parts that ship together: a **native Claude Code plugin** (the integration surface) and a **Go CLI** (the engine that the plugin's hooks call and that users run directly).
 
 ```mermaid
 flowchart LR
@@ -8,12 +8,12 @@ flowchart LR
     H[Hook events] -->|JSON on stdin| CLI
     S[Plugin skills and agents]
   end
-  CLI[claudeforge binary] --> G[guard]
+  CLI[steelgate binary] --> G[guard]
   CLI --> C[compress]
   CLI --> Q[quality gates]
   CLI --> K[skill catalog search]
   CLI --> R[recorder]
-  R --> DB[(SQLite ~/.claudeforge)]
+  R --> DB[(SQLite ~/.steelgate)]
   K --> DB
   Q --> DB
   U[User terminal] -->|install, doctor, stats, ui, update| CLI
@@ -24,11 +24,11 @@ flowchart LR
 
 | Package | Responsibility |
 |---|---|
-| `cmd/claudeforge` | Entry point; no logic |
+| `cmd/steelgate` | Entry point; no logic |
 | `internal/cli` | Command dispatch and output |
 | `internal/env` | OS, architecture, Claude Code version, config directory, available tools |
 | `internal/ojson` | Order-preserving JSON so user settings keep their layout when merged |
-| `internal/settings` | Merge and unmerge of ClaudeForge's permission rules in `settings.json` |
+| `internal/settings` | Merge and unmerge of Steelgate's permission rules in `settings.json` |
 | `internal/backup` | Checksummed backups and restore |
 | `internal/setup` | Install, uninstall and verification of the plugin, settings and manifest |
 | `internal/hook` | One handler per Claude Code hook event |
@@ -47,12 +47,12 @@ flowchart LR
 
 ## Data locations
 
-- ClaudeForge home: `$CLAUDEFORGE_HOME`, else `~/.claudeforge` (`%USERPROFILE%\.claudeforge` on Windows): `forge.db`, `catalog/`, `outputs/`, `backups/`, `manifest.json`, `config.json`.
-- Claude Code configuration: `$CLAUDE_CONFIG_DIR`, else `~/.claude`. ClaudeForge changes only the permission rules it owns in `settings.json`, through a recorded merge, and installs its plugin with the official `claude plugin` commands.
+- Steelgate home: `$STEELGATE_HOME`, else `~/.steelgate` (`%USERPROFILE%\.steelgate` on Windows): `forge.db`, `catalog/`, `outputs/`, `backups/`, `manifest.json`, `config.json`.
+- Claude Code configuration: `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Steelgate changes only the permission rules it owns in `settings.json`, through a recorded merge, and installs its plugin with the official `claude plugin` commands.
 
 ## Hook contract
 
-Plugin hooks run `claudeforge hook <event>` in exec form (no shell). The handler reads the event JSON from stdin, decides within a time budget, prints the hook JSON answer and exits 0. On an internal error it logs, prints a short notice on stderr and exits 1, which Claude Code treats as a non-blocking error: protection fails open and visibly, and the permission rules remain as the second layer.
+Plugin hooks run `steelgate hook <event>` in exec form (no shell). The handler reads the event JSON from stdin, decides within a time budget, prints the hook JSON answer and exits 0. On an internal error it logs, prints a short notice on stderr and exits 1, which Claude Code treats as a non-blocking error: protection fails open and visibly, and the permission rules remain as the second layer.
 
 ## Security model
 

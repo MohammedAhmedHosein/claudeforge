@@ -1,4 +1,4 @@
-// Package update replaces the claudeforge binary with a verified release and can roll it back.
+// Package update replaces the steelgate binary with a verified release and can roll it back.
 package update
 
 import (
@@ -23,7 +23,21 @@ import (
 )
 
 // Repo hosts the releases.
-const Repo = "MohammedAhmedHosein/claudeforge"
+const Repo = "MohammedAhmedHosein/steelgate"
+
+// FormerRepo is where releases before v0.3.0 were built, when Steelgate was called ClaudeForge;
+// their files and signatures carry that name, and GitHub redirects it to Repo.
+const FormerRepo = "MohammedAhmedHosein/claudeforge"
+
+// Name is the program's name inside a release's files: claudeforge before v0.3.0, steelgate since,
+// so rolling back to a 0.2.x release still finds its files.
+func Name(tag string) string {
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(tag, "v"), "%d.%d", &major, &minor); err == nil && major == 0 && minor < 3 {
+		return "claudeforge"
+	}
+	return "steelgate"
+}
 
 // Source says where releases come from; both URLs can be overridden for mirrors and tests.
 type Source struct {
@@ -31,13 +45,22 @@ type Source struct {
 	Base string // <Base>/<tag>/<file>
 }
 
-// DefaultSource reads CLAUDEFORGE_API_URL and CLAUDEFORGE_BASE_URL, falling back to GitHub.
+// secureURL accepts https, and plain http only to this computer (local mirrors and tests), as the
+// installers do; URLs with credentials or an @ are refused.
+func secureURL(raw string) bool {
+	if strings.Contains(raw, "@") {
+		return false
+	}
+	return strings.HasPrefix(raw, "https://") || regexp.MustCompile(`^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)`).MatchString(raw)
+}
+
+// DefaultSource reads STEELGATE_API_URL and STEELGATE_BASE_URL, falling back to GitHub.
 func DefaultSource(getenv func(string) string) Source {
 	s := Source{API: "https://api.github.com/repos/" + Repo + "/releases/latest", Base: "https://github.com/" + Repo + "/releases/download"}
-	if v := getenv("CLAUDEFORGE_API_URL"); v != "" {
+	if v := getenv("STEELGATE_API_URL"); v != "" {
 		s.API = v
 	}
-	if v := getenv("CLAUDEFORGE_BASE_URL"); v != "" {
+	if v := getenv("STEELGATE_BASE_URL"); v != "" {
 		s.Base = v
 	}
 	return s
@@ -45,14 +68,25 @@ func DefaultSource(getenv func(string) string) Source {
 
 var tagPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[\w.]+)?$`)
 
-var client = &http.Client{Timeout: 2 * time.Minute}
+var client = &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	if !secureURL(req.URL.String()) {
+		return fmt.Errorf("refusing a redirect to an insecure address: %s", req.URL.Redacted())
+	}
+	return nil
+}}
 
 func get(ctx context.Context, url string, w io.Writer) error {
+	if !secureURL(url) {
+		return fmt.Errorf("refusing to download over an insecure connection: %s (https, or http to this computer only)", url)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "claudeforge-update")
+	req.Header.Set("User-Agent", "steelgate-update")
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -86,7 +120,7 @@ func ArchiveName(tag, goos, goarch string) string {
 	if goos == "windows" {
 		ext = ".zip"
 	}
-	return fmt.Sprintf("claudeforge_%s_%s_%s%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
+	return fmt.Sprintf("%s_%s_%s_%s%s", Name(tag), strings.TrimPrefix(tag, "v"), goos, goarch, ext)
 }
 
 // Fetch downloads and verifies the archive for this platform into dir and returns the extracted binary.
@@ -163,7 +197,7 @@ func verifySignature(ctx context.Context, s Source, tag, dir, sums string) error
 		}
 	}
 	out, err := exec.CommandContext(ctx, "cosign", "verify-blob", "--certificate", sums+".pem", "--signature", sums+".sig",
-		"--certificate-identity", "https://github.com/"+Repo+"/.github/workflows/release.yml@refs/tags/"+tag,
+		"--certificate-identity", "https://github.com/"+map[bool]string{true: FormerRepo, false: Repo}[Name(tag) == "claudeforge"]+"/.github/workflows/release.yml@refs/tags/"+tag,
 		"--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", sums).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("signature verification failed: %s", strings.TrimSpace(string(out)))
@@ -171,11 +205,15 @@ func verifySignature(ctx context.Context, s Source, tag, dir, sums string) error
 	return nil
 }
 
-// Extract pulls only the claudeforge binary out of a tar.gz or zip archive.
+// Extract pulls only the program out of a tar.gz or zip archive: steelgate, or claudeforge in a
+// release from before the rename.
 func Extract(archive, dir string) (string, error) {
-	want := "claudeforge"
+	want := "steelgate"
+	if strings.HasPrefix(filepath.Base(archive), "claudeforge_") {
+		want = "claudeforge"
+	}
 	if strings.HasSuffix(archive, ".zip") {
-		want = "claudeforge.exe"
+		want += ".exe"
 	}
 	target := filepath.Join(dir, "extracted-"+want)
 	write := func(r io.Reader) error {
@@ -235,7 +273,7 @@ func Extract(archive, dir string) (string, error) {
 func Previous(target string) string { return target + ".previous" }
 
 // Replace installs newBinary at target, keeping the current one for Rollback. Renaming a running
-// executable is allowed on every supported system, so the swap works while claudeforge runs.
+// executable is allowed on every supported system, so the swap works while steelgate runs.
 func Replace(target, newBinary string) error {
 	staged := target + ".new"
 	if err := copyFile(newBinary, staged); err != nil {

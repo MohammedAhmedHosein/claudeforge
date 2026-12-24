@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func TestRecorderLogsSessionActionsAndGuardDecisions(t *testing.T) {
@@ -15,8 +15,8 @@ func TestRecorderLogsSessionActionsAndGuardDecisions(t *testing.T) {
 	s.hook("pre-tool-use", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "railway up"}})
 	s.hook("pre-tool-use", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}})
 	s.hook("post-tool-use", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}, "tool_response": map[string]any{"stdout": "a"}, "duration_ms": 12})
-	s.hook("subagent-start", map[string]any{"agent_id": "a1", "agent_type": "claudeforge:code-reviewer"})
-	s.hook("subagent-stop", map[string]any{"agent_id": "a1", "agent_type": "claudeforge:code-reviewer"})
+	s.hook("subagent-start", map[string]any{"agent_id": "a1", "agent_type": "steelgate:code-reviewer"})
+	s.hook("subagent-stop", map[string]any{"agent_id": "a1", "agent_type": "steelgate:code-reviewer"})
 	db, err := store.Open(filepath.Join(s.home, "forge.db"))
 	if err != nil {
 		t.Fatal(err)

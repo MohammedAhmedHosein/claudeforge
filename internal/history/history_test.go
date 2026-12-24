@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func open(t *testing.T) *store.DB {

@@ -2,18 +2,18 @@
 # scripts/release-local.sh so their checksums can be pinned in the plugin; see RELEASING.md.
 # GoReleaser configuration: run by .github/workflows/release.yml when a v* tag is pushed.
 version: 2
-project_name: claudeforge
+project_name: steelgate
 
 builds:
-  - id: claudeforge
-    main: ./cmd/claudeforge
+  - id: steelgate
+    main: ./cmd/steelgate
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/MohammedAhmedHosein/claudeforge/internal/version.Version={{ .Version }}
-      - -X github.com/MohammedAhmedHosein/claudeforge/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/MohammedAhmedHosein/claudeforge/internal/version.Date={{ .Date }}
+      - -X github.com/MohammedAhmedHosein/steelgate/internal/version.Version={{ .Version }}
+      - -X github.com/MohammedAhmedHosein/steelgate/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/MohammedAhmedHosein/steelgate/internal/version.Date={{ .Date }}
     goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
 
@@ -36,21 +36,21 @@ signs:
     args: [sign-blob, "--output-certificate=${certificate}", "--output-signature=${signature}", "${artifact}", "--yes"]
 
 dockers:
-  - image_templates: ["ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-amd64"]
+  - image_templates: ["ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-amd64"]
     use: buildx
     dockerfile: Dockerfile
-    build_flag_templates: [--platform=linux/amd64, "--label=org.opencontainers.image.source=https://github.com/MohammedAhmedHosein/claudeforge", "--label=org.opencontainers.image.version={{ .Version }}", "--label=org.opencontainers.image.licenses=Apache-2.0"]
-  - image_templates: ["ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-arm64"]
+    build_flag_templates: [--platform=linux/amd64, "--label=org.opencontainers.image.source=https://github.com/MohammedAhmedHosein/steelgate", "--label=org.opencontainers.image.version={{ .Version }}", "--label=org.opencontainers.image.licenses=Apache-2.0"]
+  - image_templates: ["ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-arm64"]
     use: buildx
     goarch: arm64
     dockerfile: Dockerfile
-    build_flag_templates: [--platform=linux/arm64, "--label=org.opencontainers.image.source=https://github.com/MohammedAhmedHosein/claudeforge", "--label=org.opencontainers.image.version={{ .Version }}", "--label=org.opencontainers.image.licenses=Apache-2.0"]
+    build_flag_templates: [--platform=linux/arm64, "--label=org.opencontainers.image.source=https://github.com/MohammedAhmedHosein/steelgate", "--label=org.opencontainers.image.version={{ .Version }}", "--label=org.opencontainers.image.licenses=Apache-2.0"]
 
 docker_manifests:
-  - name_template: ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}
-    image_templates: ["ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-amd64", "ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-arm64"]
-  - name_template: ghcr.io/mohammedahmedhosein/claudeforge:latest
-    image_templates: ["ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-amd64", "ghcr.io/mohammedahmedhosein/claudeforge:{{ .Version }}-arm64"]
+  - name_template: ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}
+    image_templates: ["ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-amd64", "ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-arm64"]
+  - name_template: ghcr.io/mohammedahmedhosein/steelgate:latest
+    image_templates: ["ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-amd64", "ghcr.io/mohammedahmedhosein/steelgate:{{ .Version }}-arm64"]
 
 changelog:
   use: git
@@ -59,4 +59,4 @@ changelog:
 
 release:
   footer: |
-    Verify: `sha256sum -c checksums.txt --ignore-missing` and, with cosign, `cosign verify-blob --certificate checksums.txt.pem --signature checksums.txt.sig --certificate-identity https://github.com/MohammedAhmedHosein/claudeforge/.github/workflows/release.yml@refs/tags/{{ .Tag }} --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`
+    Verify: `sha256sum -c checksums.txt --ignore-missing` and, with cosign, `cosign verify-blob --certificate checksums.txt.pem --signature checksums.txt.sig --certificate-identity https://github.com/MohammedAhmedHosein/steelgate/.github/workflows/release.yml@refs/tags/{{ .Tag }} --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`

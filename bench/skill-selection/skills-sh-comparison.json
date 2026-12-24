@@ -18,10 +18,10 @@
    }
   ],
   "skills_sh_ms": 1933,
-  "claudeforge": [
+  "steelgate": [
    "drizzle-orm-expert"
   ],
-  "claudeforge_ms": 26
+  "steelgate_ms": 26
  },
  "Model our users and posts relations in Prisma": {
   "skills_sh": [
@@ -42,8 +42,8 @@
    }
   ],
   "skills_sh_ms": 2484,
-  "claudeforge": [],
-  "claudeforge_ms": 15
+  "steelgate": [],
+  "steelgate_ms": 15
  },
  "Write a blog post introduction about remote work tips": {
   "skills_sh": [
@@ -64,12 +64,12 @@
    }
   ],
   "skills_sh_ms": 2160,
-  "claudeforge": [
+  "steelgate": [
    "blog-writing-guide",
    "blog-refresher",
    "illyism-intro"
   ],
-  "claudeforge_ms": 13
+  "steelgate_ms": 13
  },
  "Design a usage-based pricing model for our API product": {
   "skills_sh": [
@@ -90,10 +90,10 @@
    }
   ],
   "skills_sh_ms": 2681,
-  "claudeforge": [
+  "steelgate": [
    "usage-based-pricing"
   ],
-  "claudeforge_ms": 25
+  "steelgate_ms": 25
  },
  "Fix the failing iOS build and run the tests on the simulator": {
   "skills_sh": [
@@ -114,12 +114,12 @@
    }
   ],
   "skills_sh_ms": 2487,
-  "claudeforge": [
+  "steelgate": [
    "ios-build-and-test",
    "test-fixing",
    "eas-simulator"
   ],
-  "claudeforge_ms": 14
+  "steelgate_ms": 14
  },
  "Build an Android settings screen with Jetpack Compose": {
   "skills_sh": [
@@ -140,10 +140,10 @@
    }
   ],
   "skills_sh_ms": 2868,
-  "claudeforge": [
+  "steelgate": [
    "android-jetpack-compose-expert"
   ],
-  "claudeforge_ms": 14
+  "steelgate_ms": 14
  },
  "Create dbt models for daily revenue in Snowflake": {
   "skills_sh": [
@@ -164,10 +164,10 @@
    }
   ],
   "skills_sh_ms": 2877,
-  "claudeforge": [
+  "steelgate": [
    "snowflake-development"
   ],
-  "claudeforge_ms": 8
+  "steelgate_ms": 8
  },
  "Write an Airflow DAG that loads data every night": {
   "skills_sh": [
@@ -188,10 +188,10 @@
    }
   ],
   "skills_sh_ms": 2586,
-  "claudeforge": [
+  "steelgate": [
    "airflow-dag-patterns"
   ],
-  "claudeforge_ms": 13
+  "steelgate_ms": 13
  },
  "Build a LangGraph agent with a review step before tools run": {
   "skills_sh": [
@@ -212,12 +212,12 @@
    }
   ],
   "skills_sh_ms": 2912,
-  "claudeforge": [
+  "steelgate": [
    "langgraph",
    "audit-agent-run-evidence",
    "code-review-and-quality"
   ],
-  "claudeforge_ms": 12
+  "steelgate_ms": 12
  },
  "Generate invoices for our customers each month": {
   "skills_sh": [
@@ -238,11 +238,11 @@
    }
   ],
   "skills_sh_ms": 1840,
-  "claudeforge": [
+  "steelgate": [
    "openapi-spec-generation",
    "documentation-generation-doc-generate"
   ],
-  "claudeforge_ms": 11
+  "steelgate_ms": 11
  },
  "Prepare our iOS app for App Store submission": {
   "skills_sh": [
@@ -263,8 +263,8 @@
    }
   ],
   "skills_sh_ms": 2651,
-  "claudeforge": [],
-  "claudeforge_ms": 10
+  "steelgate": [],
+  "steelgate_ms": 10
  },
  "Add GraphQL subscriptions for live order updates": {
   "skills_sh": [
@@ -285,10 +285,10 @@
    }
   ],
   "skills_sh_ms": 2693,
-  "claudeforge": [
+  "steelgate": [
    "graphql"
   ],
-  "claudeforge_ms": 12
+  "steelgate_ms": 12
  },
  "Set up Terraform for a Google Cloud project with a GKE cluster": {
   "skills_sh": [
@@ -309,12 +309,12 @@
    }
   ],
   "skills_sh_ms": 2142,
-  "claudeforge": [
+  "steelgate": [
    "terraform-skill",
    "terraform-specialist",
    "terraform-infrastructure"
   ],
-  "claudeforge_ms": 16
+  "steelgate_ms": 16
  },
  "Write Kubernetes manifests for a Redis cluster": {
   "skills_sh": [
@@ -335,12 +335,12 @@
    }
   ],
   "skills_sh_ms": 2171,
-  "claudeforge": [
+  "steelgate": [
    "k8s-manifest-generator",
    "redis",
    "redis-cli"
   ],
-  "claudeforge_ms": 8
+  "steelgate_ms": 8
  },
  "Improve the Core Web Vitals of our Next.js store": {
   "skills_sh": [
@@ -361,11 +361,11 @@
    }
   ],
   "skills_sh_ms": 2552,
-  "claudeforge": [
+  "steelgate": [
    "web-performance-optimization",
    "seo-fundamentals",
    "landing-page-generator"
   ],
-  "claudeforge_ms": 13
+  "steelgate_ms": 13
  }
 }

@@ -51,7 +51,7 @@ func TestOutputThatShouldBeLeftAlone(t *testing.T) {
 	if _, _, ok := Shorten("short output", "npm test"); ok {
 		t.Error("short output was shortened")
 	}
-	for _, command := range []string{"cat app.log", "grep -n x app.log", "npm test | tail -50", "git show HEAD", "claudeforge catalog show x", "curl -s https://x"} {
+	for _, command := range []string{"cat app.log", "grep -n x app.log", "npm test | tail -50", "git show HEAD", "steelgate catalog show x", "curl -s https://x"} {
 		if _, _, ok := Shorten(big, command); ok {
 			t.Errorf("%q output was shortened, but the user asked for every line", command)
 		}

@@ -18,12 +18,12 @@ func TestPlainWhenNotATerminal(t *testing.T) {
 		t.Fatalf("a buffer is not a terminal: %+v", p)
 	}
 	p.Logo("1.2.3", "tagline")
-	p.Step(Package, "Installed", "claudeforge %s", "1.2.3")
+	p.Step(Package, "Installed", "steelgate %s", "1.2.3")
 	p.Good("ready")
 	p.Warn("careful")
 	p.Bad("broken")
-	p.Hint("claudeforge ui", "dashboard")
-	want := "ClaudeForge 1.2.3: tagline\nInstalled: claudeforge 1.2.3\nready\nwarning: careful\nerror: broken\n  claudeforge ui  dashboard\n"
+	p.Hint("steelgate ui", "dashboard")
+	want := "Steelgate 1.2.3: tagline\nInstalled: steelgate 1.2.3\nready\nwarning: careful\nerror: broken\n  steelgate ui  dashboard\n"
 	if b.String() != want {
 		t.Fatalf("plain output:\n%q\nwant\n%q", b.String(), want)
 	}
@@ -31,7 +31,7 @@ func TestPlainWhenNotATerminal(t *testing.T) {
 
 func TestFancyHasIconsColourAndAlignedLabels(t *testing.T) {
 	var b bytes.Buffer
-	p := New(&b, env(map[string]string{"CLAUDEFORGE_STYLE": "fancy"}))
+	p := New(&b, env(map[string]string{"STEELGATE_STYLE": "fancy"}))
 	p.Step(Package, "Installed", "x")
 	p.Step(Lock, "Verified", "y")
 	out := b.String()
@@ -44,7 +44,7 @@ func TestFancyHasIconsColourAndAlignedLabels(t *testing.T) {
 
 func TestNoColourKeepsIcons(t *testing.T) {
 	var b bytes.Buffer
-	p := New(&b, env(map[string]string{"CLAUDEFORGE_STYLE": "fancy", "NO_COLOR": "1"}))
+	p := New(&b, env(map[string]string{"STEELGATE_STYLE": "fancy", "NO_COLOR": "1"}))
 	p.Good("done")
 	if strings.Contains(b.String(), "\x1b[") || !strings.Contains(b.String(), "✅") {
 		t.Fatalf("NO_COLOR output: %q", b.String())
@@ -52,9 +52,9 @@ func TestNoColourKeepsIcons(t *testing.T) {
 }
 
 func TestLogoLinesLineUp(t *testing.T) {
-	for i := range logoClaude {
-		if utf8.RuneCountInString(logoClaude[i]) != 18 || utf8.RuneCountInString(logoForge[i]) != 15 {
-			t.Fatalf("logo line %d is ragged: %q %q", i, logoClaude[i], logoForge[i])
+	for i := range logoSteel {
+		if utf8.RuneCountInString(logoSteel[i]) != 15 || utf8.RuneCountInString(logoGate[i]) != 12 {
+			t.Fatalf("logo line %d is ragged: %q %q", i, logoSteel[i], logoGate[i])
 		}
 	}
 }

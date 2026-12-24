@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/gate"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/readonly"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/gate"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/readonly"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 var (
@@ -44,7 +44,7 @@ func finish(ctx *hook.Context) (*hook.Result, error) {
 	if in.StopHookActive || len(in.BackgroundTasks) > 0 {
 		return nil, nil // one push per turn at most, and never while background work runs
 	}
-	if ctx.Event == "subagent-stop" && (readonly.IsReviewer(in.AgentType) || !strings.HasPrefix(in.AgentType, "claudeforge:")) {
+	if ctx.Event == "subagent-stop" && (readonly.IsReviewer(in.AgentType) || !readonly.PluginAgent(in.AgentType)) {
 		return nil, nil
 	}
 	db, err := store.Open(store.Path(ctx.ForgeHome))
@@ -101,7 +101,7 @@ func finish(ctx *hook.Context) (*hook.Result, error) {
 			if len(open) > 8 {
 				open = open[:8]
 			}
-			return &hook.Result{Decision: "block", Reason: fmt.Sprintf("The last message calls this production-ready, but the quality gate does not support that (%s). Run `claudeforge gate run`, record real reviews with `claudeforge gate attest`, or correct the message to list what is not verified.", strings.Join(open, ", "))}, nil
+			return &hook.Result{Decision: "block", Reason: fmt.Sprintf("The last message calls this production-ready, but the quality gate does not support that (%s). Run `steelgate gate run`, record real reviews with `steelgate gate attest`, or correct the message to list what is not verified.", strings.Join(open, ", "))}, nil
 		}
 	}
 	var checked sql.NullFloat64
@@ -133,7 +133,7 @@ func finish(ctx *hook.Context) (*hook.Result, error) {
 	}
 	db.Exec(`INSERT INTO session_flags (session_id, key, value) VALUES (?, 'reminded', ?) ON CONFLICT (session_id, key) DO UPDATE SET value = excluded.value`,
 		in.SessionID, fmt.Sprint(float64(time.Now().UnixNano())/1e9))
-	return &hook.Result{Decision: "block", Reason: fmt.Sprintf("Code changed after the last build, lint or test run. This project has: %s. Run the ones that cover the change (or `claudeforge gate run`), or tell the user plainly what was not verified and why.", strings.Join(commands, "; "))}, nil
+	return &hook.Result{Decision: "block", Reason: fmt.Sprintf("Code changed after the last build, lint or test run. This project has: %s. Run the ones that cover the change (or `steelgate gate run`), or tell the user plainly what was not verified and why.", strings.Join(commands, "; "))}, nil
 }
 
 func sessionEnd(ctx *hook.Context) (*hook.Result, error) {

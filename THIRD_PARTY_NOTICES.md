@@ -1,6 +1,6 @@
 # Third-party notices
 
-## Go modules compiled into the claudeforge binary
+## Go modules compiled into the steelgate binary
 
 Listed from `go version -m` of the release build. Each module's license text is in its source repository and in the Go module cache.
 
@@ -30,15 +30,16 @@ Listed from `go version -m` of the release build. Each module's license text is 
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
 | github.com/rivo/uniseg | v0.4.7 | MIT |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT |
-| golang.org/x/sys | v0.49.0 | BSD-3-Clause |
+| golang.org/x/sys | v0.50.0 | BSD-3-Clause |
 | modernc.org/libc | v1.80.1 | BSD-3-Clause |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause |
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.64.0 | BSD-3-Clause |
+| mvdan.cc/sh/v3 | v3.15.0 | BSD-3-Clause |
 
 ## Skill catalog (not redistributed)
 
-ClaudeForge does not include or redistribute catalog skills. `claudeforge catalog update` downloads them on your machine from the pinned upstream release of [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills): code and tooling under the MIT License, written content under Creative Commons Attribution 4.0 International, and individual skills under the licenses their upstream sources state. Every loaded skill is printed with its source.
+Steelgate does not include or redistribute catalog skills. `steelgate catalog update` downloads them on your machine from the pinned upstream release of [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills): code and tooling under the MIT License, written content under Creative Commons Attribution 4.0 International, and individual skills under the licenses their upstream sources state. Every loaded skill is printed with its source.
 
 ## Reference
 

@@ -1,4 +1,4 @@
-// Package analytics summarises ClaudeForge's local records: token use, cache efficiency, tools,
+// Package analytics summarises Steelgate's local records: token use, cache efficiency, tools,
 // guard decisions, output savings and gate results. Token counts come from Claude Code's
 // transcripts; output savings are measured in characters.
 package analytics
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 // Count is a name and a number.

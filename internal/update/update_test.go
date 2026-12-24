@@ -23,13 +23,13 @@ func release(t *testing.T, tamper bool) Source {
 	var buf bytes.Buffer
 	if runtime.GOOS == "windows" {
 		z := zip.NewWriter(&buf)
-		w, _ := z.Create("claudeforge.exe")
+		w, _ := z.Create("steelgate.exe")
 		w.Write([]byte("new binary"))
 		z.Close()
 	} else {
 		gz := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(gz)
-		for _, f := range []struct{ name, body string }{{"../evil", "x"}, {"README.md", "docs"}, {"claudeforge", "new binary"}} {
+		for _, f := range []struct{ name, body string }{{"../evil", "x"}, {"README.md", "docs"}, {"steelgate", "new binary"}} {
 			tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body)), Typeflag: tar.TypeReg})
 			tw.Write([]byte(f.body))
 		}
@@ -62,7 +62,7 @@ func TestFetchReplaceAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(t.TempDir(), "claudeforge")
+	target := filepath.Join(t.TempDir(), "steelgate")
 	os.WriteFile(target, []byte("old binary"), 0o755)
 	if err := Replace(target, binary); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,56 @@ func TestTamperedArchiveAndBadTagAreRefused(t *testing.T) {
 	if _, _, err := Fetch(context.Background(), s, "latest;rm -rf", t.TempDir()); err == nil {
 		t.Fatal("bad tag accepted")
 	}
-	if err := Rollback(filepath.Join(t.TempDir(), "claudeforge")); err == nil {
+	if err := Rollback(filepath.Join(t.TempDir(), "steelgate")); err == nil {
 		t.Fatal("rollback without a previous version succeeded")
+	}
+}
+
+func TestReleasesBeforeTheRenameKeepTheirNames(t *testing.T) {
+	for tag, want := range map[string]string{
+		"v0.2.2":  "claudeforge_0.2.2_darwin_arm64.tar.gz",
+		"v0.1.0":  "claudeforge_0.1.0_darwin_arm64.tar.gz",
+		"v0.3.0":  "steelgate_0.3.0_darwin_arm64.tar.gz",
+		"v0.10.1": "steelgate_0.10.1_darwin_arm64.tar.gz",
+		"v1.0.0":  "steelgate_1.0.0_darwin_arm64.tar.gz",
+	} {
+		if got := ArchiveName(tag, "darwin", "arm64"); got != want {
+			t.Errorf("%s: %s, want %s", tag, got, want)
+		}
+	}
+	if ArchiveName("v0.2.2", "windows", "amd64") != "claudeforge_0.2.2_windows_amd64.zip" {
+		t.Error("Windows archives before the rename keep their name")
+	}
+}
+
+func TestExtractFindsTheProgramInABridgeArchive(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "claudeforge_0.3.0_darwin_arm64.tar.gz")
+	f, _ := os.Create(archive)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	body := []byte("#!/bin/sh\necho bridge\n")
+	tw.WriteHeader(&tar.Header{Name: "claudeforge", Mode: 0o755, Size: int64(len(body))})
+	tw.Write(body)
+	tw.Close()
+	gz.Close()
+	f.Close()
+	got, err := Extract(archive, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(got); string(data) != string(body) {
+		t.Fatalf("extracted %q", data)
+	}
+}
+
+func TestDownloadsOnlyOverSecureConnections(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://github.com/x": true, "http://127.0.0.1:8080/x": true, "http://localhost/x": true,
+		"http://evil.example/x": false, "http://127.0.0.1.evil.example/x": false, "https://user@github.com/x": false, "ftp://x": false,
+	} {
+		if secureURL(raw) != ok {
+			t.Errorf("%s: secure=%v, want %v", raw, !ok, ok)
+		}
 	}
 }

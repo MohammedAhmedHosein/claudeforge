@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
 // Check is one line of the doctor report.
@@ -28,11 +28,11 @@ func Doctor(r env.Report) []Check {
 	default:
 		checks = append(checks, Check{"claude code", "ok", r.ClaudeVersion + " at " + r.ClaudePath})
 	}
-	checks = append(checks, writable("claude config", r.ClaudeDir), writable("claudeforge home", r.ForgeHome))
+	checks = append(checks, writable("claude config", r.ClaudeDir), writable("steelgate home", r.ForgeHome))
 	if r.SelfPath == "" {
-		checks = append(checks, Check{"claudeforge on PATH", "warn", "add its folder to PATH to use `claudeforge` and the status line in a terminal; the plugin's launcher also looks in ~/.local/bin and ~/.claudeforge/bin"})
+		checks = append(checks, Check{"steelgate on PATH", "warn", "add its folder to PATH to use `steelgate` and the status line in a terminal; the plugin's launcher also looks in ~/.local/bin and ~/.steelgate/bin"})
 	} else {
-		checks = append(checks, Check{"claudeforge on PATH", "ok", r.SelfPath})
+		checks = append(checks, Check{"steelgate on PATH", "ok", r.SelfPath})
 	}
 	for _, extra := range DoctorChecks {
 		checks = append(checks, extra(r)...)
@@ -50,7 +50,7 @@ func writable(name, dir string) Check {
 			if !info.IsDir() {
 				return Check{name, "fail", probe + " is not a folder"}
 			}
-			file, err := os.CreateTemp(probe, ".claudeforge-probe-*")
+			file, err := os.CreateTemp(probe, ".steelgate-probe-*")
 			if err != nil {
 				return Check{name, "fail", probe + " is not writable"}
 			}
@@ -75,7 +75,7 @@ func init() {
 		}
 		report := env.Detect(io.Getenv)
 		p := term.New(io.Stdout, io.Getenv)
-		p.Title(term.Doctor, "ClaudeForge doctor")
+		p.Title(term.Doctor, "Steelgate doctor")
 		failed, warned := false, false
 		for _, c := range Doctor(report) {
 			icon, colour := term.OK, term.Emerald

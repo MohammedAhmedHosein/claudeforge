@@ -157,6 +157,22 @@ func ScanSkill(folder string, nested map[string]bool) (*Scan, error) {
 	return s, nil
 }
 
+// ScanText applies the review rules to one text as it is, in memory. Online skills are checked
+// this way on the exact text that will be shown, so nothing can differ between what is reviewed
+// and what Claude reads.
+func ScanText(name, text string) []Finding {
+	var out []Finding
+	for _, r := range rules {
+		if loc := r.pattern.FindStringIndex(text); loc != nil {
+			out = append(out, Finding{r.level, r.name, name, strings.Count(text[:loc[0]], "\n") + 1, lineAt(text, loc[0])})
+		}
+	}
+	if at := hiddenTag(text); at >= 0 {
+		out = append(out, Finding{Review, "hidden-unicode", name, strings.Count(text[:at], "\n") + 1, ""})
+	}
+	return out
+}
+
 // hiddenTag finds Unicode tag characters that are not part of a flag emoji.
 func hiddenTag(text string) int {
 	var prev rune

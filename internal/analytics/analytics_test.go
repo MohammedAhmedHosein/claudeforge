@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
 func TestReport(t *testing.T) {

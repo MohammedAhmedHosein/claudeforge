@@ -1,4 +1,4 @@
-// Package setup installs, verifies and removes ClaudeForge's Claude Code integration.
+// Package setup installs, verifies and removes Steelgate's Claude Code integration.
 package setup
 
 import (
@@ -14,21 +14,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/backup"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/fsutil"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/ojson"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/backup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/fsutil"
+	"github.com/MohammedAhmedHosein/steelgate/internal/ojson"
+	"github.com/MohammedAhmedHosein/steelgate/internal/settings"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 const (
 	// Marketplace and Plugin are the names in .claude-plugin/marketplace.json and plugin.json.
-	Marketplace = "claudeforge"
-	Plugin      = "claudeforge"
+	Marketplace = "steelgate"
+	Plugin      = "steelgate"
 	// DefaultSource is the GitHub repository that hosts the marketplace.
-	DefaultSource = "MohammedAhmedHosein/claudeforge"
+	DefaultSource = "MohammedAhmedHosein/steelgate"
 )
 
 // PluginID is what `claude plugin install` takes.
@@ -37,8 +37,14 @@ var PluginID = Plugin + "@" + Marketplace
 // Options control an install or uninstall.
 type Options struct {
 	ClaudeDir, ForgeHome string
-	Source               string  // marketplace source: GitHub repo, URL or local path
-	ListingBudget        float64 // skillListingBudgetFraction to set; 0 leaves it alone
+	// FormerHome and NewHome are ClaudeForge's data folder (Steelgate's former name) and where
+	// Steelgate keeps its data; Install moves the first to the second. Empty: no move.
+	FormerHome, NewHome string
+	HomeFixed           bool    // STEELGATE_HOME names the data folder, so it is used whatever it holds
+	Home, LocalAppData  string  // the user's home and %LOCALAPPDATA%: where an old claudeforge program may sit
+	renamed             bool    // something from ClaudeForge was moved or removed during this install
+	Source              string  // marketplace source: GitHub repo, URL or local path
+	ListingBudget       float64 // skillListingBudgetFraction to set; 0 leaves it alone
 	// Choices says what to add. nil keeps the last install's choices (all on for a first
 	// install), minus a status line or spinner the user deleted since, so an update never
 	// brings back something the user turned off.
@@ -60,7 +66,7 @@ type Choices struct {
 var AllChoices = Choices{Rules: true, StatusLine: true, Spinner: true}
 
 // MinLooksClaude is the first Claude Code version whose settings schema was checked to accept
-// the status line, spinnerVerbs and spinnerTipsOverride.label that ClaudeForge writes.
+// the status line, spinnerVerbs and spinnerTipsOverride.label that Steelgate writes.
 const MinLooksClaude = "2.1.353"
 
 // Manifest records what an install changed.
@@ -246,7 +252,11 @@ func Install(o Options) (*Manifest, error) {
 			o.Source = path
 		}
 	}
+	if err := o.migrateData(); err != nil {
+		return nil, err
+	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
+	settingsBefore, _ := os.ReadFile(settingsPath)
 	doc, err := settings.Load(settingsPath)
 	if err != nil {
 		return nil, err
@@ -306,6 +316,8 @@ func Install(o Options) (*Manifest, error) {
 		}
 		o.step(term.Plugin, "Plugin", "%s up to date", PluginID)
 	}
+	o.retireFormerPlugin(settingsBefore)
+	o.finishRename()
 
 	choices := resolveChoices(o.Choices, prev, doc)
 	want := Rules()
@@ -358,7 +370,7 @@ func Verify(o Options) []string {
 	if err != nil {
 		problems = append(problems, err.Error())
 	} else if manifest == nil {
-		return []string{"not installed (run `claudeforge install`)"}
+		return []string{"not installed (run `steelgate install`)"}
 	}
 	status, err := o.Status()
 	switch {
@@ -374,16 +386,22 @@ func Verify(o Options) []string {
 		return append(problems, err.Error())
 	}
 	if v, ok := doc.Get("disableAllHooks"); ok && v == true {
-		problems = append(problems, "disableAllHooks is on in settings.json, so no ClaudeForge hook runs")
+		problems = append(problems, "disableAllHooks is on in settings.json, so no Steelgate hook runs")
 	}
-	if _, err := exec.LookPath("claudeforge"); err != nil {
-		problems = append(problems, "claudeforge is not on PATH, so the `claudeforge` command and the status line will not work in new terminals")
+	if raw, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); bytes.Contains(raw, []byte(`"`+FormerPluginID+`"`)) {
+		problems = append(problems, "the old "+FormerPluginID+" plugin is still in settings.json, so hooks may run twice: run `steelgate install`")
+	}
+	if info, err := os.Lstat(o.FormerHome); o.FormerHome != "" && err == nil && info.IsDir() && samePath(o.ForgeHome, o.FormerHome) && !samePath(o.FormerHome, o.NewHome) {
+		problems = append(problems, "your data is still in "+term.Home(o.FormerHome)+" (ClaudeForge's folder): run `steelgate install` to move it")
+	}
+	if _, err := exec.LookPath("steelgate"); err != nil {
+		problems = append(problems, "steelgate is not on PATH, so the `steelgate` command and the status line will not work in new terminals")
 	}
 	return problems
 }
 
 // Uninstall backs up, reverts the settings merge, removes the plugin and marketplace and the manifest.
-// purge also deletes ClaudeForge's data (history, catalog, saved outputs); backups are kept.
+// purge also deletes Steelgate's data (history, catalog, saved outputs); backups are kept.
 func Uninstall(o Options, purge bool) error {
 	manifest, err := LoadManifest(o.ForgeHome)
 	if err != nil {
@@ -406,6 +424,14 @@ func Uninstall(o Options, purge bool) error {
 		}
 		o.step(term.Broom, "Removed", "the %s marketplace", Marketplace)
 	}
+	if raw, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); len(raw) > 0 {
+		o.retireFormerPlugin(raw) // a ClaudeForge plugin left from before the rename
+	}
+	if o.FormerHome != "" {
+		if target, err := os.Readlink(o.FormerHome); err == nil && samePath(target, o.ForgeHome) {
+			os.Remove(o.FormerHome) // the link the move left at ClaudeForge's folder
+		}
+	}
 	settingsPath := filepath.Join(o.ClaudeDir, "settings.json")
 	if manifest != nil && manifest.Settings != nil {
 		doc, err := settings.Load(settingsPath)
@@ -425,7 +451,7 @@ func Uninstall(o Options, purge bool) error {
 		if err := settings.Save(settingsPath, doc); err != nil {
 			return err
 		}
-		o.step(term.Unlock, "Settings", "ClaudeForge's changes undone in %s (values you edited yourself are kept)", term.Home(settingsPath))
+		o.step(term.Unlock, "Settings", "Steelgate's changes undone in %s (values you edited yourself are kept)", term.Home(settingsPath))
 	}
 	os.Remove(ManifestPath(o.ForgeHome))
 	if purge {
@@ -435,7 +461,7 @@ func Uninstall(o Options, purge bool) error {
 				os.RemoveAll(filepath.Join(o.ForgeHome, e.Name()))
 			}
 		}
-		o.step(term.Broom, "Deleted", "ClaudeForge's data in %s (backups kept)", term.Home(o.ForgeHome))
+		o.step(term.Broom, "Deleted", "Steelgate's data in %s (backups kept)", term.Home(o.ForgeHome))
 	}
 	return nil
 }
@@ -450,5 +476,25 @@ func count(c *settings.Change) int {
 
 // Defaults fills directories from the environment.
 func Defaults(getenv env.Getenv) Options {
-	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv)}
+	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv), HomeFixed: getenv("STEELGATE_HOME") != "", Home: env.UserHome(getenv), LocalAppData: getenv("LOCALAPPDATA")}
+}
+
+// RemovePlugin takes Steelgate's plugin and marketplace out of Claude Code, leaving settings alone.
+// Rolling back to ClaudeForge uses it: that version cannot keep Steelgate's reviewers read-only.
+func (o *Options) RemovePlugin() error {
+	if status, err := o.Status(); err != nil {
+		return err
+	} else if status != nil {
+		if _, err := o.claude("plugin", "uninstall", PluginID, "--scope", "user", "--json"); err != nil {
+			return err
+		}
+		o.step(term.Broom, "Removed", "the %s plugin", PluginID)
+	}
+	if present, err := o.hasMarketplace(); err == nil && present {
+		if _, err := o.claude("plugin", "marketplace", "remove", Marketplace); err != nil {
+			return err
+		}
+		o.step(term.Broom, "Removed", "the %s marketplace", Marketplace)
+	}
+	return nil
 }

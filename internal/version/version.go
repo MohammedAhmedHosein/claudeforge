@@ -3,7 +3,7 @@ package version
 
 import "fmt"
 
-// Set with -ldflags "-X github.com/MohammedAhmedHosein/claudeforge/internal/version.Version=..."
+// Set with -ldflags "-X github.com/MohammedAhmedHosein/steelgate/internal/version.Version=..."
 var (
 	Version = "0.1.0-dev"
 	Commit  = "none"
@@ -12,5 +12,5 @@ var (
 
 // String is the one-line version shown to users.
 func String() string {
-	return fmt.Sprintf("claudeforge %s (%s, %s)", Version, Commit, Date)
+	return fmt.Sprintf("steelgate %s (%s, %s)", Version, Commit, Date)
 }

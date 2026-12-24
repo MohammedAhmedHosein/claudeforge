@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
-func TestClaudeforgeStartsClaudeAndPassesFlagsThrough(t *testing.T) {
+func TestSteelgateStartsClaudeAndPassesFlagsThrough(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell script as a fake claude")
 	}
@@ -39,7 +39,7 @@ func TestClaudeforgeStartsClaudeAndPassesFlagsThrough(t *testing.T) {
 		launched, got = false, nil
 		var out, errOut bytes.Buffer
 		code := Main(c.args, IO{Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
-			if k == "CLAUDEFORGE_HOME" {
+			if k == "STEELGATE_HOME" {
 				return dir
 			}
 			return ""
@@ -62,19 +62,19 @@ func TestWelcome(t *testing.T) {
 	var b bytes.Buffer
 	p := term.New(&b, func(string) string { return "" })
 	welcome(p, IO{Getenv: func(k string) string {
-		if k == "CLAUDEFORGE_HOME" {
+		if k == "STEELGATE_HOME" {
 			return home
 		}
 		return ""
 	}})
-	for _, want := range []string{"ClaudeForge v", "not set up yet", "catalog off", "history metadata", "claudeforge ui", "claudeforge --resume"} {
+	for _, want := range []string{"Steelgate v", "not set up yet", "catalog off", "history metadata", "steelgate ui", "steelgate --resume"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("welcome lacks %q:\n%s", want, b.String())
 		}
 	}
 }
 
-func TestClaudeforgeOpensAProjectFolder(t *testing.T) {
+func TestSteelgateOpensAProjectFolder(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell script as a fake claude")
 	}

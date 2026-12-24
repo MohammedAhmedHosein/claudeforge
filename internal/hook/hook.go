@@ -92,6 +92,10 @@ var observers []func(*Context, []*Result)
 // Observers cannot change the answer; the recorder uses this to log decisions.
 func Observe(fn func(*Context, []*Result)) { observers = append(observers, fn) }
 
+// observeUntil is how long after the hook starts recording may still run. Claude Code waits for the
+// process and gives up at the hook's timeout (10 seconds for tools), so this stays well below it.
+var observeUntil = 8 * time.Second
+
 // Events maps CLI event names to Claude Code's names.
 var Events = map[string]string{
 	"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "pre-tool-use": "PreToolUse",
@@ -103,7 +107,7 @@ var Events = map[string]string{
 func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome string, getenv func(string) string) int {
 	name, known := Events[event]
 	if !known {
-		fmt.Fprintf(stderr, "claudeforge hook: unknown event %q\n", event)
+		fmt.Fprintf(stderr, "steelgate hook: unknown event %q\n", event)
 		return 2
 	}
 	ctx := &Context{Event: event, ForgeHome: forgeHome, Getenv: getenv, Now: time.Now, Started: time.Now()}
@@ -136,14 +140,30 @@ func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome stri
 	if out != nil {
 		json.NewEncoder(stdout).Encode(out)
 	}
-	for _, observe := range observers {
-		func() {
-			defer func() { recover() }()
-			observe(ctx, results)
+	// Observers record what happened. The answer is already printed, but Claude Code waits for the
+	// process to end, and gives up after the hook's timeout (10 s for tools); recording must never be
+	// what makes it give up, so it gets whatever time is left before 8 s and is dropped after that.
+	if left := observeUntil - time.Since(ctx.Started); left > 0 && len(observers) > 0 {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for _, observe := range observers {
+				func() {
+					defer func() { recover() }()
+					observe(ctx, results)
+				}()
+			}
 		}()
+		timer := time.NewTimer(left)
+		select {
+		case <-done:
+		case <-timer.C:
+			logError(ctx, "observers", fmt.Errorf("recording took too long and was skipped"))
+		}
+		timer.Stop()
 	}
 	if len(failures) > 0 {
-		fmt.Fprintf(stderr, "claudeforge %s: %s\n", event, strings.Join(failures, "; "))
+		fmt.Fprintf(stderr, "steelgate %s: %s\n", event, strings.Join(failures, "; "))
 		return 1
 	}
 	return 0
@@ -215,11 +235,11 @@ func merge(event string, results []*Result) map[string]any {
 
 func fail(ctx *Context, stderr io.Writer, what string, err error) int {
 	logError(ctx, what, err)
-	fmt.Fprintf(stderr, "claudeforge %s: could not %s: %v\n", ctx.Event, what, err)
+	fmt.Fprintf(stderr, "steelgate %s: could not %s: %v\n", ctx.Event, what, err)
 	return 1
 }
 
-// logError appends to ~/.claudeforge/logs/hook-errors.log; logging problems are ignored on purpose.
+// logError appends to ~/.steelgate/logs/hook-errors.log; logging problems are ignored on purpose.
 func logError(ctx *Context, where string, err error) {
 	dir := filepath.Join(ctx.ForgeHome, "logs")
 	if os.MkdirAll(dir, 0o700) != nil {

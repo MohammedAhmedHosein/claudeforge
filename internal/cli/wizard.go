@@ -8,17 +8,17 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/tui"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/tui"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 func init() {
-	Register(&Command{Name: "setup", Summary: "guided setup: choose what ClaudeForge adds, then watch it install", Run: runSetup})
+	Register(&Command{Name: "setup", Summary: "guided setup: choose what Steelgate adds, then watch it install", Run: runSetup})
 }
 
 func interactive() bool {
@@ -37,13 +37,13 @@ func runSetup(stdio IO, args []string) int {
 	}
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(stdio.Stderr)
-	source := flags.String("source", stdio.Getenv("CLAUDEFORGE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
+	source := flags.String("source", stdio.Getenv("STEELGATE_MARKETPLACE"), "marketplace source: GitHub owner/repo, git URL or local folder (default "+setup.DefaultSource+")")
 	if _, err := Parse(flags, args); err != nil {
 		return ExitUsage
 	}
 	report := env.Detect(stdio.Getenv)
 	if report.ClaudePath == "" || !env.AtLeast(report.ClaudeVersion, env.MinClaude) {
-		return Fail(stdio, "Claude Code %s or newer is required (found %q); install it from https://code.claude.com, then run `claudeforge setup` again", env.MinClaude, report.ClaudeVersion)
+		return Fail(stdio, "Claude Code %s or newer is required (found %q); install it from https://code.claude.com, then run `steelgate setup` again", env.MinClaude, report.ClaudeVersion)
 	}
 	home := env.ForgeHome(stdio.Getenv)
 	o := setup.Defaults(stdio.Getenv)
@@ -55,8 +55,9 @@ func runSetup(stdio IO, args []string) int {
 		db.Close()
 	}
 	// The screen opens on what is set up now, so pressing enter changes nothing unexpected.
+	cfg := history.LoadConfig(home)
 	initial := tui.Choices{Rules: current.Rules, StatusLine: current.StatusLine, Spinner: current.Spinner,
-		Catalog: active == "", History: history.LoadConfig(home).History.Mode}
+		Catalog: active == "", OnlineSkills: cfg.Online.SkillsSh, History: cfg.History.Mode}
 	info := tui.SetupInfo{Version: "v" + version.Version, Claude: report.ClaudeVersion, CatalogTag: "latest release",
 		CatalogActive: active, AlreadyInstalled: manifest != nil, Initial: &initial}
 	final, err := tui.RunSetup(info, func(c tui.Choices, w io.Writer) error {
@@ -68,10 +69,10 @@ func runSetup(stdio IO, args []string) int {
 	p := term.New(stdio.Stdout, stdio.Getenv)
 	switch {
 	case final.Cancelled && !final.Started():
-		p.Note("Setup cancelled; nothing was changed. Run `claudeforge setup` any time.")
+		p.Note("Setup cancelled; nothing was changed. Run `steelgate setup` any time.")
 		return ExitOK
 	case final.Cancelled:
-		p.Note("Setup was stopped part-way. Your settings were backed up first (`claudeforge backup list`); run `claudeforge setup` to finish.")
+		p.Note("Setup was stopped part-way. Your settings were backed up first (`steelgate backup list`); run `steelgate setup` to finish.")
 		return ExitFailure
 	case final.Err() != nil:
 		return ExitFailure
@@ -89,19 +90,25 @@ func applyChoices(stdio IO, report env.Report, source string, c tui.Choices, w i
 	}
 	home := env.ForgeHome(stdio.Getenv)
 	cfg := history.LoadConfig(home)
-	if cfg.History.Mode != c.History {
-		cfg.History.Mode = c.History
+	if cfg.History.Mode != c.History || cfg.Online.SkillsSh != c.OnlineSkills {
+		cfg.History.Mode, cfg.Online.SkillsSh = c.History, c.OnlineSkills
 		if err := history.SaveConfig(home, cfg); err != nil {
 			return err
 		}
 	}
 	fmt.Fprintf(w, "History: %s, kept on this computer\n", history.Describe(cfg))
+	if c.OnlineSkills {
+		fmt.Fprintln(w, "Online skills: on; skills.sh is searched only when nothing local fits, with a few search words")
+	} else {
+		fmt.Fprintln(w, "Online skills: off; nothing is sent anywhere")
+	}
 	if c.Catalog {
 		fmt.Fprintln(w, "Catalog: downloading the latest agentic-awesome-skills release and reviewing every skill (about a minute)")
 		if err := stream(w, exec.Command(self(), "catalog", "update", "--apply")); err != nil {
-			fmt.Fprintf(w, "warning: the catalog could not be set up (%v); run `claudeforge catalog update --apply` later\n", err)
+			fmt.Fprintf(w, "warning: the catalog could not be set up (%v); run `steelgate catalog update --apply` later\n", err)
 		}
 	}
+	o.ForgeHome = env.ForgeHome(stdio.Getenv) // the install may have moved ClaudeForge's folder
 	for _, problem := range setup.Verify(o) {
 		fmt.Fprintln(w, "warning: "+problem)
 	}
@@ -110,7 +117,7 @@ func applyChoices(stdio IO, report env.Report, source string, c tui.Choices, w i
 
 // stream runs cmd and copies its output to w line by line.
 func stream(w io.Writer, cmd *exec.Cmd) error {
-	cmd.Env = append(os.Environ(), "CLAUDEFORGE_STYLE=plain")
+	cmd.Env = append(os.Environ(), "STEELGATE_STYLE=plain")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

@@ -1,4 +1,4 @@
-// Package store is ClaudeForge's local SQLite database: one file, WAL mode, numbered migrations.
+// Package store is Steelgate's local SQLite database: one file, WAL mode, numbered migrations.
 package store
 
 import (
@@ -14,7 +14,7 @@ import (
 // DB wraps the connection.
 type DB struct{ *sql.DB }
 
-// Path is the database file inside ClaudeForge's home.
+// Path is the database file inside Steelgate's home.
 func Path(forgeHome string) string { return filepath.Join(forgeHome, "forge.db") }
 
 // Open opens (creating if needed) and migrates the database.
@@ -34,7 +34,7 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 	// Indexes that only make queries faster live outside the versioned migrations, so a database
-	// touched by this version still opens in an older one after `claudeforge rollback`.
+	// touched by this version still opens in an older one after `steelgate rollback`.
 	for _, index := range speedIndexes {
 		db.Exec(index)
 	}
@@ -97,7 +97,7 @@ func (db *DB) migrate() error {
 		return err
 	}
 	if current > len(Migrations) {
-		return fmt.Errorf("the database is from a newer ClaudeForge (schema %d, this one knows %d); update claudeforge", current, len(Migrations))
+		return fmt.Errorf("the database is from a newer Steelgate (schema %d, this one knows %d); update steelgate", current, len(Migrations))
 	}
 	for i := current; i < len(Migrations); i++ {
 		tx, err := db.Begin()

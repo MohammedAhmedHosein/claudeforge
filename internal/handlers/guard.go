@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/guard"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/guard"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
 )
 
 func init() {
@@ -21,6 +21,10 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	}()
 	var v guard.Verdict
 	switch ctx.In.ToolName {
+	case "ExitPlanMode":
+		// Nothing to check. The plugin's hook names this tool so that Claude Code keeps classic plan
+		// mode: in Shift+Tab, and for /plan, which would otherwise open a sidebar instead.
+		return nil, nil
 	case "Bash":
 		v = guard.Command(ctx.In.Command(), ctx.In.Cwd)
 	case "PowerShell":
@@ -46,9 +50,9 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	}
 	switch v.Decision {
 	case "deny":
-		return &hook.Result{Decision: "deny", Reason: "Blocked by the ClaudeForge guard: " + v.Reason + "."}, nil
+		return &hook.Result{Decision: "deny", Reason: "Blocked by the Steelgate guard: " + v.Reason + "."}, nil
 	case "ask":
-		return &hook.Result{Decision: "ask", Reason: "ClaudeForge safety check: " + v.Reason + ". Approve only if you want this now."}, nil
+		return &hook.Result{Decision: "ask", Reason: "Steelgate safety check: " + v.Reason + ". Approve only if you want this now."}, nil
 	}
 	return nil, nil
 }

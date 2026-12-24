@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
 )
 
 func TestChoicesFromFlags(t *testing.T) {

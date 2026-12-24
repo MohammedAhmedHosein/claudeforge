@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/compress"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/integrations"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/repomap"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/compress"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/integrations"
+	"github.com/MohammedAhmedHosein/steelgate/internal/repomap"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
 )
 
 func init() {
@@ -158,10 +158,10 @@ func runBench(io IO, args []string) int {
 	flags.SetOutput(io.Stderr)
 	model := flags.String("model", "", "model for startup runs, e.g. opus (needed when the default model needs usage credits)")
 	pluginDir := flags.String("plugin-dir", "", "measure an uninstalled plugin folder instead of the installed plugin")
-	isolated := flags.Bool("isolated", false, "leave out user settings (other plugins and hooks) so only ClaudeForge differs")
+	isolated := flags.Bool("isolated", false, "leave out user settings (other plugins and hooks) so only Steelgate differs")
 	positional, err := Parse(flags, args)
 	if err != nil || len(positional) != 1 {
-		fmt.Fprintln(io.Stderr, "usage: claudeforge bench compress | startup [--model opus] [--plugin-dir path]")
+		fmt.Fprintln(io.Stderr, "usage: steelgate bench compress | startup [--model opus] [--plugin-dir path]")
 		return ExitUsage
 	}
 	switch positional[0] {
@@ -172,7 +172,7 @@ func runBench(io IO, args []string) int {
 			before, after = before+m.Before, after+m.After
 			fmt.Fprintf(io.Stdout, "%-12s %-26s %9d %9d %6.0f%%  %v\n", m.File, m.Command, m.Before, m.After, 100-100*float64(m.After)/float64(m.Before), m.KeptAll)
 		}
-		fmt.Fprintf(io.Stdout, "%-39s %9d %9d %6.0f%%\nCharacters, measured on the fixed corpus in internal/compress/testdata. Real savings depend on your commands; see `claudeforge stats`.\n",
+		fmt.Fprintf(io.Stdout, "%-39s %9d %9d %6.0f%%\nCharacters, measured on the fixed corpus in internal/compress/testdata. Real savings depend on your commands; see `steelgate stats`.\n",
 			"total", before, after, 100-100*float64(after)/float64(before))
 	case "startup":
 		with := []string{}
@@ -183,7 +183,7 @@ func runBench(io IO, args []string) int {
 		if *isolated {
 			with, without = append(with, "--setting-sources", "project,local"), append(without, "--setting-sources", "project,local")
 		}
-		runs := [][2]any{{"with ClaudeForge", with}, {"without ClaudeForge", without}, {"no customizations", []string{"--safe-mode"}}}
+		runs := [][2]any{{"with Steelgate", with}, {"without Steelgate", without}, {"no customizations", []string{"--safe-mode"}}}
 		fmt.Fprintln(io.Stdout, "Start-up context in tokens, from real `claude -p` runs (each costs a small request):")
 		for _, r := range runs {
 			tokens, err := startupTokens(*model, r[1].([]string))

@@ -36,7 +36,7 @@ var (
 	progress  = regexp.MustCompile(`(?i)^\s*(\[[#=>.\- █▉▊▋▌▍▎▏░▒▓]{8,}\]\s*[\d.]*%?.*|[#=>█▉▊▋▌▍▎▏░▒▓]{8,}\s*[\d.]*%?|\d{1,3}%\s.*|(download(ing|ed)|fetch(ing|ed)|resolv(ing|ed)|extract(ing|ed)|receiving objects|unpacking|counting objects|compressing objects|writing objects|remote:)\b.*|compiling \S+ v[\d.]+.*|npm http fetch.*|\s*)$`)
 	generated = regexp.MustCompile(`(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|\.min\.(js|css)$|\.(map|snap)$|(^|/)(dist|build|vendor|node_modules|\.next)/`)
 	// Reading a file or searching means every line was asked for.
-	exact     = regexp.MustCompile(`(^|[;&|]\s*)(cat|bat|head|tail|sed|awk|cut|less|grep|egrep|rg|ag|jq|yq|xxd|base64|diff|sort|uniq|wc|claudeforge|curl|gh api|git (show|blame|cat-file))\b`)
+	exact     = regexp.MustCompile(`(^|[;&|]\s*)(cat|bat|head|tail|sed|awk|cut|less|grep|egrep|rg|ag|jq|yq|xxd|base64|diff|sort|uniq|wc|steelgate|curl|gh api|git (show|blame|cat-file))\b`)
 	testsCmd  = regexp.MustCompile(`\b(test|tests|vitest|jest|mocha|pytest|unittest|rspec|playwright|cypress|surefire|gradlew?|mvnw?|cargo|go test|dotnet test|phpunit)\b`)
 	diffCmd   = regexp.MustCompile(`\bgit\b[^;|&]*\b(diff|log -p|log --patch|stash show)\b`)
 	diffStart = regexp.MustCompile(`^diff --git a/(.+?) b/(.+)$`)

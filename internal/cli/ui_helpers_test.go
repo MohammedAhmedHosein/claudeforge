@@ -3,7 +3,7 @@ package cli
 import (
 	"os"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/tui"
+	"github.com/MohammedAhmedHosein/steelgate/internal/tui"
 )
 
 func writeExec(path, body string) error { return os.WriteFile(path, []byte(body), 0o755) }

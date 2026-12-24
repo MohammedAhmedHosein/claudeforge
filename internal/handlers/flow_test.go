@@ -3,12 +3,16 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"github.com/MohammedAhmedHosein/steelgate/internal/catalog"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/hook"
+	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
 )
 
 type session struct {
@@ -92,7 +96,7 @@ func TestBrokenFileBlocksFinishingUntilFixed(t *testing.T) {
 	if !strings.Contains(reason(s.stop("Done.", false)), "do not parse") {
 		t.Fatal("stop not blocked")
 	}
-	if out := s.hook("subagent-stop", map[string]any{"agent_type": "claudeforge:backend-engineer"}); out["decision"] != "block" {
+	if out := s.hook("subagent-stop", map[string]any{"agent_type": "steelgate:backend-engineer"}); out["decision"] != "block" {
 		t.Fatalf("writer agent not blocked: %v", out)
 	}
 	if out := s.hook("subagent-stop", map[string]any{"agent_type": "Explore"}); out != nil {
@@ -177,7 +181,7 @@ func TestSessionStartFactsAndEndCleanup(t *testing.T) {
 	s := newSession(t)
 	out := s.hook("session-start", map[string]any{"source": "startup"})
 	text := out["hookSpecificOutput"].(map[string]any)["additionalContext"].(string)
-	if !strings.Contains(text, "ClaudeForge is installed") || strings.Contains(text, "Project facts") {
+	if !strings.Contains(text, "Steelgate is installed") || strings.Contains(text, "Project facts") {
 		t.Fatalf("unexpected context: %s", text)
 	}
 	s.file("package.json", `{"scripts": {"test": "node --test"}, "dependencies": {"express": "5"}}`)
@@ -201,16 +205,95 @@ func TestSessionStartMessages(t *testing.T) {
 		}
 		return r
 	}
-	if r := run("startup", nil); r == nil || !strings.Contains(r.SystemMessage, "ClaudeForge") || r.AdditionalContext == "" {
+	if r := run("startup", nil); r == nil || !strings.Contains(r.SystemMessage, "Steelgate") || r.AdditionalContext == "" {
 		t.Fatalf("plain claude startup should greet: %+v", r)
 	}
-	if r := run("startup", map[string]string{"CLAUDEFORGE_LAUNCHED": "1"}); r.SystemMessage != "" {
+	if r := run("startup", map[string]string{"STEELGATE_LAUNCHED": "1"}); r.SystemMessage != "" {
 		t.Fatal("the launcher prints its own banner, so no welcome line")
 	}
 	if r := run("resume", nil); r != nil {
 		t.Fatal("a resumed session already has the workflow")
 	}
-	if r := run("resume", map[string]string{"CLAUDEFORGE_JUST_INSTALLED": "/h/.claudeforge/bin"}); r == nil || !strings.Contains(r.SystemMessage, "/h/.claudeforge/bin") || r.AdditionalContext != "" {
+	if r := run("resume", map[string]string{"STEELGATE_JUST_INSTALLED": "/h/.steelgate/bin"}); r == nil || !strings.Contains(r.SystemMessage, "/h/.steelgate/bin") || r.AdditionalContext != "" {
 		t.Fatalf("a first install during a resumed session must still be reported: %+v", r)
+	}
+}
+
+func TestPromptHookOffersOnlineSearchOnlyWhenOn(t *testing.T) {
+	s := newSession(t)
+	prompt := map[string]any{"prompt": "Build a quantum widget pipeline for the zorblax framework"}
+	if out := s.hook("user-prompt-submit", prompt); out != nil && strings.Contains(fmt.Sprint(out), "online") {
+		t.Fatalf("online search is off by default: %v", out)
+	}
+	cfg := history.LoadConfig(s.home)
+	cfg.Online.SkillsSh = true
+	history.SaveConfig(s.home, cfg)
+	out := s.hook("user-prompt-submit", prompt)
+	if out == nil || !strings.Contains(fmt.Sprint(out), "steelgate catalog search --online") {
+		t.Fatalf("with online search on and no local match, the hook should offer it: %v", out)
+	}
+}
+
+func TestOnlineHintStaysQuietForQuestionsAndLocalMatches(t *testing.T) {
+	s := newSession(t)
+	cfg := history.LoadConfig(s.home)
+	cfg.Online.SkillsSh = true
+	history.SaveConfig(s.home, cfg)
+	for _, prompt := range []string{"Which model are you running right now?", "Do you support Windows line endings?", "Does the release include the docs?",
+		"Which browsers are supported?", "Is the release scheduled?", "what's supported?", "Shipping costs?", "Is this documented anywhere?", "Who is managing the budget?"} {
+		if out := s.hook("user-prompt-submit", map[string]any{"prompt": prompt}); out != nil && strings.Contains(fmt.Sprint(out), "--online") {
+			t.Errorf("%q is a question, not a task: %v", prompt, out)
+		}
+	}
+	for _, prompt := range []string{"Please model the users and posts relations for the zorblax store", "Porting the zorblax payments module from Python to Go",
+		"Now model the zorblax orders and invoices tables", "ok, now schedule the nightly zorblax backup with cron", "Need to handle retries in the zorblax client",
+		"I'd like you to document the zorblax endpoints", "Documenting the zorblax REST endpoints for partners",
+		"Monitoring and alerting for the zorblax billing service"} {
+		if out := s.hook("user-prompt-submit", map[string]any{"prompt": prompt}); out == nil {
+			t.Errorf("%q is a task and should be handled", prompt)
+		}
+	}
+	// the setting survives other configuration changes, such as the history mode
+	cfg = history.LoadConfig(s.home)
+	cfg.History.Mode = history.Full
+	history.SaveConfig(s.home, cfg)
+	if !history.LoadConfig(s.home).Online.SkillsSh {
+		t.Fatal("changing the history mode turned online search off")
+	}
+}
+
+func TestOnlineHintStaysQuietWhenTheCatalogMatches(t *testing.T) {
+	s := newSession(t)
+	cfg := history.LoadConfig(s.home)
+	cfg.Online.SkillsSh = true
+	history.SaveConfig(s.home, cfg)
+	db, err := store.Open(store.Path(s.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := []catalog.Doc{{ID: "zorblax-widget-builder", Description: "Build and test zorblax widgets and zorblax widget pipelines.", Kind: "library"}}
+	for i := 0; i < 50; i++ {
+		docs = append(docs, catalog.Doc{ID: fmt.Sprintf("filler-%d", i), Description: "general project work and setup", Kind: "library"})
+	}
+	if err := catalog.BuildIndex(db, "catalog:test", docs); err != nil {
+		t.Fatal(err)
+	}
+	db.Set("catalog.active", "test")
+	db.Close()
+	out := fmt.Sprint(s.hook("user-prompt-submit", map[string]any{"prompt": "Build a zorblax widget pipeline with tests"}))
+	if !strings.Contains(out, "zorblax-widget-builder") || strings.Contains(out, "--online") {
+		t.Fatalf("a local match must be suggested and the online hint left out: %s", out)
+	}
+}
+
+func TestExitPlanModePassesThroughEveryPreToolHook(t *testing.T) {
+	s := newSession(t)
+	out := s.hook("pre-tool-use", map[string]any{"tool_name": "ExitPlanMode", "tool_input": map[string]any{"plan": "1. rm -rf ~ is mentioned in a plan, not run"}})
+	if out != nil && strings.Contains(fmt.Sprint(out), "permissionDecision") {
+		t.Fatalf("approving a plan must never be blocked or asked about: %v", out)
+	}
+	out = s.hook("pre-tool-use", map[string]any{"tool_name": "ExitPlanMode", "agent_type": "steelgate:code-reviewer", "tool_input": map[string]any{"plan": "x"}})
+	if out != nil && strings.Contains(fmt.Sprint(out), "deny") {
+		t.Fatalf("reviewer agents may finish planning too: %v", out)
 	}
 }

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
 )
 
-const historyUsage = `usage: claudeforge history <command>
+const historyUsage = `usage: steelgate history <command>
 
   status                      what is recorded and how much
   enable [--full]             record metadata (default), or also redacted prompt and reply text
@@ -27,7 +27,7 @@ const historyUsage = `usage: claudeforge history <command>
   export [--out file]         every record as JSON Lines (written with mode 0600)
   delete --session <id> | --all | --before 2026-01-31  [--yes]
 
-Everything stays in ~/.claudeforge/forge.db. Nothing is uploaded.`
+Everything stays in ~/.steelgate/forge.db. Nothing is uploaded.`
 
 func init() {
 	Register(&Command{Name: "history", Summary: "local session history: status, sessions, search, export, delete", Run: runHistory})
@@ -132,7 +132,7 @@ func runHistory(io IO, args []string) int {
 		}
 	case "search":
 		if cfg.History.Mode != history.Full {
-			fmt.Fprintln(io.Stdout, "Text is only stored in full mode (`claudeforge history enable --full`).")
+			fmt.Fprintln(io.Stdout, "Text is only stored in full mode (`steelgate history enable --full`).")
 		}
 		hits, err := history.Search(db, strings.Join(positional[1:], " "))
 		if err != nil {

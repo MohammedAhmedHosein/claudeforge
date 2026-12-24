@@ -1,6 +1,7 @@
 package env
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -14,10 +15,10 @@ func TestDirectories(t *testing.T) {
 	if got := ClaudeDir(vars(map[string]string{"HOME": "/h", "CLAUDE_CONFIG_DIR": "/c"})); got != "/c" {
 		t.Fatal(got)
 	}
-	if got := ForgeHome(vars(map[string]string{"USERPROFILE": `C:\u`})); got != filepath.Join(`C:\u`, ".claudeforge") {
+	if got := ForgeHome(vars(map[string]string{"USERPROFILE": `C:\u`})); got != filepath.Join(`C:\u`, ".steelgate") {
 		t.Fatal(got)
 	}
-	if got := ForgeHome(vars(map[string]string{"HOME": "/h", "CLAUDEFORGE_HOME": "/f"})); got != "/f" {
+	if got := ForgeHome(vars(map[string]string{"HOME": "/h", "STEELGATE_HOME": "/f"})); got != "/f" {
 		t.Fatal(got)
 	}
 }
@@ -34,5 +35,31 @@ func TestVersions(t *testing.T) {
 		if AtLeast(c.a, c.b) != c.want {
 			t.Errorf("AtLeast(%q, %q) != %v", c.a, c.b, c.want)
 		}
+	}
+}
+
+func TestForgeHomeFallsBackToTheFormerFolderUntilItMoves(t *testing.T) {
+	dir := t.TempDir()
+	get := func(k string) string {
+		if k == "HOME" {
+			return dir
+		}
+		return ""
+	}
+	if got := ForgeHome(get); got != filepath.Join(dir, ".steelgate") {
+		t.Fatalf("a new user gets %s", got)
+	}
+	os.MkdirAll(filepath.Join(dir, ".claudeforge"), 0o700)
+	os.WriteFile(filepath.Join(dir, ".claudeforge", "forge.db"), nil, 0o600)
+	if got := ForgeHome(get); got != filepath.Join(dir, ".claudeforge") {
+		t.Fatalf("before the move the old data must be used, got %s", got)
+	}
+	if got := NewHome(get); got != filepath.Join(dir, ".steelgate") {
+		t.Fatalf("NewHome never falls back, got %s", got)
+	}
+	os.MkdirAll(filepath.Join(dir, ".steelgate"), 0o700)
+	os.WriteFile(filepath.Join(dir, ".steelgate", "forge.db"), nil, 0o600)
+	if got := ForgeHome(get); got != filepath.Join(dir, ".steelgate") {
+		t.Fatalf("once moved the new folder wins, got %s", got)
 	}
 }

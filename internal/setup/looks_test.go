@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/settings"
+	"github.com/MohammedAhmedHosein/steelgate/internal/settings"
 )
 
 func TestLooksSurviveASaveAndRevertCleanly(t *testing.T) {

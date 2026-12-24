@@ -7,23 +7,23 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MohammedAhmedHosein/claudeforge/internal/env"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/history"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/setup"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/store"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/term"
-	"github.com/MohammedAhmedHosein/claudeforge/internal/version"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
+	"github.com/MohammedAhmedHosein/steelgate/internal/history"
+	"github.com/MohammedAhmedHosein/steelgate/internal/setup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/store"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
+	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
 
 // launchClaude replaces this process with Claude Code (see exec_*.go); tests swap it out.
 var launchClaude = execClaude
 
 func init() {
-	Register(&Command{Name: "start", Summary: "start Claude Code with ClaudeForge (the default; claude flags such as --resume pass through)", Run: runStart})
+	Register(&Command{Name: "start", Summary: "start Claude Code with Steelgate (the default; claude flags such as --resume pass through)", Run: runStart})
 }
 
-// runStart starts Claude Code. ClaudeForge is active in it through the installed plugin; every
-// argument goes to claude unchanged, so `claudeforge --resume` is `claude --resume`.
+// runStart starts Claude Code. Steelgate is active in it through the installed plugin; every
+// argument goes to claude unchanged, so `steelgate --resume` is `claude --resume`.
 func runStart(io IO, args []string) int {
 	path, err := exec.LookPath("claude")
 	if err != nil {
@@ -32,7 +32,7 @@ func runStart(io IO, args []string) int {
 	if !quiet(args) {
 		welcome(term.New(io.Stderr, io.Getenv), io)
 	}
-	os.Setenv("CLAUDEFORGE_LAUNCHED", "1") // the session-start hook then skips its own welcome line
+	os.Setenv("STEELGATE_LAUNCHED", "1") // the session-start hook then skips its own welcome line
 	return launchClaude(path, args, io)
 }
 
@@ -43,7 +43,7 @@ func quiet(args []string) bool {
 			return true
 		}
 	}
-	switch os.Getenv("CLAUDEFORGE_STYLE") {
+	switch os.Getenv("STEELGATE_STYLE") {
 	case "plain":
 		return true
 	case "fancy":
@@ -53,12 +53,12 @@ func quiet(args []string) bool {
 	return err != nil || info.Mode()&os.ModeCharDevice == 0
 }
 
-// welcome prints the ClaudeForge banner: the logo, where the session starts and what is active.
+// welcome prints the Steelgate banner: the logo, where the session starts and what is active.
 func welcome(p *term.Printer, io IO) {
 	p.Logo("v"+version.Version, "the engineering framework for Claude Code")
 	fmt.Fprintln(p.Writer(), "  "+strings.Join(statusItems(p, io), "   "))
-	p.Hint("claudeforge ui", "dashboard in another terminal")
-	p.Hint("claudeforge --resume", "continue a conversation")
+	p.Hint("steelgate ui", "dashboard in another terminal")
+	p.Hint("steelgate --resume", "continue a conversation")
 	p.Blank()
 }
 
@@ -74,7 +74,7 @@ func statusItems(p *term.Printer, io IO) []string {
 	if m, err := setup.LoadManifest(home); err == nil && m != nil {
 		items = append(items, p.Glyph(term.Shield)+p.Paint(term.Emerald, "guard on"))
 	} else {
-		items = append(items, p.Glyph(term.Warn)+p.Paint(term.Amber, "not set up yet: run `claudeforge setup`"))
+		items = append(items, p.Glyph(term.Warn)+p.Paint(term.Amber, "not set up yet: run `steelgate setup`"))
 	}
 	catalog := "catalog off"
 	if db, err := store.Open(store.Path(home)); err == nil {

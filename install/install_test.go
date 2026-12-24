@@ -23,15 +23,15 @@ func release(t *testing.T, tamper bool) *httptest.Server {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	name := fmt.Sprintf("claudeforge_9.9.9_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	name := fmt.Sprintf("steelgate_9.9.9_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	file, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	gz := gzip.NewWriter(file)
 	tw := tar.NewWriter(gz)
-	body := []byte("#!/bin/sh\necho \"claudeforge 9.9.9 ($*)\"\n")
-	tw.WriteHeader(&tar.Header{Name: "claudeforge", Mode: 0o755, Size: int64(len(body))})
+	body := []byte("#!/bin/sh\necho \"steelgate 9.9.9 ($*)\"\n")
+	tw.WriteHeader(&tar.Header{Name: "steelgate", Mode: 0o755, Size: int64(len(body))})
 	tw.Write(body)
 	tw.Close()
 	gz.Close()
@@ -64,11 +64,11 @@ func machine(t *testing.T, withClaude bool) (home, bin string) {
 	return home, bin
 }
 
-// cleanEnv is the test process's environment without the developer's own ClaudeForge settings.
+// cleanEnv is the test process's environment without the developer's own Steelgate settings.
 func cleanEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CLAUDEFORGE_") {
+		if !strings.HasPrefix(kv, "STEELGATE_") {
 			env = append(env, kv)
 		}
 	}
@@ -86,8 +86,8 @@ func runOn(t *testing.T, server *httptest.Server, home, bin string, extra ...str
 	}
 	target := filepath.Join(t.TempDir(), "bin")
 	cmd := exec.Command("sh", "install.sh")
-	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
-		"CLAUDEFORGE_INSTALL_DIR="+target, "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin")
+	cmd.Env = append(cleanEnv(), "STEELGATE_BASE_URL="+server.URL, "STEELGATE_API_URL="+server.URL+"/latest.json",
+		"STEELGATE_INSTALL_DIR="+target, "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin")
 	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
 	return target, string(out), err
@@ -98,45 +98,45 @@ func TestInstallsVerifiedBinaryAndRunsSetup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("installer failed: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Verified: SHA-256 checksum matches", "Installed: claudeforge 9.9.9", "claudeforge 9.9.9 (install)"} {
+	for _, want := range []string{"Verified: SHA-256 checksum matches", "Installed: steelgate 9.9.9", "steelgate 9.9.9 (install)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	if info, err := os.Stat(filepath.Join(target, "claudeforge")); err != nil || info.Mode()&0o111 == 0 {
+	if info, err := os.Stat(filepath.Join(target, "steelgate")); err != nil || info.Mode()&0o111 == 0 {
 		t.Fatalf("binary not installed executable: %v", err)
 	}
 }
 
 func TestRefusesATamperedArchive(t *testing.T) {
-	target, out, err := runInstaller(t, release(t, true), "CLAUDEFORGE_NO_SETUP=1")
+	target, out, err := runInstaller(t, release(t, true), "STEELGATE_NO_SETUP=1")
 	if err == nil || !strings.Contains(out, "checksum mismatch") {
 		t.Fatalf("tampered archive was not refused: %v\n%s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(target, "claudeforge")); err == nil {
+	if _, err := os.Stat(filepath.Join(target, "steelgate")); err == nil {
 		t.Fatal("a binary was installed despite the mismatch")
 	}
 }
 
 func TestKeepsThePreviousBinaryAndHonoursNoSetup(t *testing.T) {
 	server := release(t, false)
-	target, out, err := runInstaller(t, server, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9")
+	target, out, err := runInstaller(t, server, "STEELGATE_NO_SETUP=1", "STEELGATE_VERSION=v9.9.9")
 	if err != nil || strings.Contains(out, "(install)") {
 		t.Fatalf("setup ran or install failed: %v\n%s", err, out)
 	}
 	cmd := exec.Command("sh", "install.sh")
-	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_INSTALL_DIR="+target, "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_VERSION=v9.9.9",
-		"CLAUDEFORGE_NO_PREREQS=1", "HOME="+t.TempDir())
+	cmd.Env = append(cleanEnv(), "STEELGATE_BASE_URL="+server.URL, "STEELGATE_INSTALL_DIR="+target, "STEELGATE_NO_SETUP=1", "STEELGATE_VERSION=v9.9.9",
+		"STEELGATE_NO_PREREQS=1", "HOME="+t.TempDir())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("second install failed: %v\n%s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(target, "claudeforge.previous")); err != nil {
+	if _, err := os.Stat(filepath.Join(target, "steelgate.previous")); err != nil {
 		t.Fatal("the previous binary was not kept for rollback")
 	}
 }
 
 func TestRejectsAMalformedTag(t *testing.T) {
-	_, out, err := runInstaller(t, release(t, false), "CLAUDEFORGE_VERSION=latest;rm")
+	_, out, err := runInstaller(t, release(t, false), "STEELGATE_VERSION=latest;rm")
 	if err == nil || !strings.Contains(out, "unexpected release tag") {
 		t.Fatalf("bad tag accepted: %v\n%s", err, out)
 	}
@@ -152,7 +152,7 @@ func TestPowerShellInstaller(t *testing.T) {
 
 func TestRefusesInsecureDownloadURLs(t *testing.T) {
 	server := release(t, false)
-	_, out, err := runInstaller(t, server, "CLAUDEFORGE_BASE_URL=http://example.com/releases", "CLAUDEFORGE_VERSION=v9.9.9")
+	_, out, err := runInstaller(t, server, "STEELGATE_BASE_URL=http://example.com/releases", "STEELGATE_VERSION=v9.9.9")
 	if err == nil || !strings.Contains(out, "insecure connection") {
 		t.Fatalf("plain http to a remote host must be refused: %v\n%s", err, out)
 	}
@@ -177,11 +177,11 @@ func TestReportsReadyPrerequisites(t *testing.T) {
 
 func TestInstallsMissingClaudeCodeWhenAllowed(t *testing.T) {
 	home, bin := machine(t, false)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_YES=1", "STEELGATE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
 	if err != nil {
 		t.Fatalf("installer failed: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Needs: Claude Code", "Claude: Claude Code 2.1.400", "claudeforge 9.9.9 (install)"} {
+	for _, want := range []string{"Needs: Claude Code", "Claude: Claude Code 2.1.400", "steelgate 9.9.9 (install)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -190,14 +190,14 @@ func TestInstallsMissingClaudeCodeWhenAllowed(t *testing.T) {
 
 func TestLeavesMissingClaudeCodeAloneWithoutConsent(t *testing.T) {
 	home, bin := machine(t, false)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
 	if err != nil {
 		t.Fatalf("installer failed: %v\n%s", err, out)
 	}
 	if _, statErr := os.Stat(filepath.Join(home, ".local", "bin", "claude")); statErr == nil {
 		t.Fatal("Claude Code was installed without consent")
 	}
-	for _, want := range []string{"Skipped: install them yourself", "curl -fsSL https://claude.ai/install.sh | bash", "once Claude Code is installed, run `claudeforge install`"} {
+	for _, want := range []string{"Skipped: install them yourself", "curl -fsSL https://claude.ai/install.sh | bash", "once Claude Code is installed, run `steelgate install`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -210,7 +210,7 @@ func TestLeavesMissingClaudeCodeAloneWithoutConsent(t *testing.T) {
 func TestUpdatesAnOldClaudeCode(t *testing.T) {
 	home, bin := machine(t, true)
 	os.WriteFile(filepath.Join(home, ".claude-version"), []byte("2.1.100\n"), 0o644)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_YES=1")
 	if err != nil || !strings.Contains(out, "updating Claude Code 2.1.100") || !strings.Contains(out, "Claude: Claude Code 2.1.400") {
 		t.Fatalf("an old Claude Code was not updated: %v\n%s", err, out)
 	}
@@ -218,7 +218,7 @@ func TestUpdatesAnOldClaudeCode(t *testing.T) {
 
 func TestRefusesAnInsecureClaudeInstaller(t *testing.T) {
 	home, bin := machine(t, false)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL=http://example.com/install.sh")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_YES=1", "STEELGATE_CLAUDE_INSTALLER_URL=http://example.com/install.sh")
 	if err == nil || !strings.Contains(out, "insecure connection") {
 		t.Fatalf("a plain-http Claude Code installer must be refused: %v\n%s", err, out)
 	}
@@ -235,11 +235,11 @@ func TestPipedInstallSurvivesAChildThatReadsStdin(t *testing.T) {
 	script, _ := os.ReadFile("install.sh")
 	cmd := exec.Command("sh")
 	cmd.Stdin = strings.NewReader(string(script))
-	cmd.Env = append(cleanEnv(), "CLAUDEFORGE_BASE_URL="+server.URL, "CLAUDEFORGE_API_URL="+server.URL+"/latest.json",
-		"CLAUDEFORGE_INSTALL_DIR="+filepath.Join(t.TempDir(), "bin"), "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin",
-		"CLAUDEFORGE_YES=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	cmd.Env = append(cleanEnv(), "STEELGATE_BASE_URL="+server.URL, "STEELGATE_API_URL="+server.URL+"/latest.json",
+		"STEELGATE_INSTALL_DIR="+filepath.Join(t.TempDir(), "bin"), "HOME="+home, "PATH="+bin+":/usr/bin:/bin:/usr/sbin:/sbin",
+		"STEELGATE_YES=1", "STEELGATE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
 	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "Installed: claudeforge 9.9.9") || !strings.Contains(string(out), "claudeforge 9.9.9 (install)") {
+	if err != nil || !strings.Contains(string(out), "Installed: steelgate 9.9.9") || !strings.Contains(string(out), "steelgate 9.9.9 (install)") {
 		t.Fatalf("the piped installer stopped early: %v\n%s", err, out)
 	}
 }
@@ -248,27 +248,27 @@ func TestPipedInstallSurvivesAChildThatReadsStdin(t *testing.T) {
 // Claude Code, the installer must still tell the user to put that folder on PATH.
 func TestPathHintSurvivesInstallingClaudeCode(t *testing.T) {
 	home, bin := machine(t, false)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1", "CLAUDEFORGE_INSTALL_DIR="+filepath.Join(home, ".local", "bin"),
-		"CLAUDEFORGE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
-	if err != nil || !strings.Contains(out, "PATH: add ~/.local/bin to PATH so new terminals find claudeforge and claude") {
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_YES=1", "STEELGATE_INSTALL_DIR="+filepath.Join(home, ".local", "bin"),
+		"STEELGATE_CLAUDE_INSTALLER_URL="+withClaudeInstaller(t))
+	if err != nil || !strings.Contains(out, "PATH: add ~/.local/bin to PATH so new terminals find steelgate and claude") {
 		t.Fatalf("the PATH hint is missing after installing Claude Code: %v\n%s", err, out)
 	}
 }
 
 func TestRefusesABadClaudeInstallerBeforeDoingAnything(t *testing.T) {
 	home, bin := machine(t, true)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_CLAUDE_INSTALLER_URL=ftp://example.com/x")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_CLAUDE_INSTALLER_URL=ftp://example.com/x")
 	if err == nil || !strings.Contains(out, "refusing to download the Claude Code installer") || strings.Contains(out, "Installed:") {
 		t.Fatalf("a bad installer URL must stop the run first: %v\n%s", err, out)
 	}
 }
 
 func TestPrerequisiteSettingsDoNotBreakAHelperDownload(t *testing.T) {
-	// The plugin's launcher passes the user's environment with CLAUDEFORGE_NO_PREREQS=1: a Claude Code
+	// The plugin's launcher passes the user's environment with STEELGATE_NO_PREREQS=1: a Claude Code
 	// installer URL set there must not matter.
 	home, bin := machine(t, true)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_PREREQS=1", "CLAUDEFORGE_NO_SETUP=1", "CLAUDEFORGE_CLAUDE_INSTALLER_URL=http://mirror.example/install.sh")
-	if err != nil || !strings.Contains(out, "Installed: claudeforge 9.9.9") {
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_NO_PREREQS=1", "STEELGATE_NO_SETUP=1", "STEELGATE_CLAUDE_INSTALLER_URL=http://mirror.example/install.sh")
+	if err != nil || !strings.Contains(out, "Installed: steelgate 9.9.9") {
 		t.Fatalf("an unused installer URL stopped the download: %v\n%s", err, out)
 	}
 }
@@ -276,7 +276,7 @@ func TestPrerequisiteSettingsDoNotBreakAHelperDownload(t *testing.T) {
 func TestUnreadableClaudeVersionCountsAsFound(t *testing.T) {
 	home, bin := machine(t, false)
 	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho 'Claude Code (beta)'\n"), 0o755)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_SETUP=1")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_NO_SETUP=1")
 	if err != nil || !strings.Contains(out, "Ready: Claude Code (version not readable) and git found") {
 		t.Fatalf("an unreadable version must count as found: %v\n%s", err, out)
 	}
@@ -285,7 +285,7 @@ func TestUnreadableClaudeVersionCountsAsFound(t *testing.T) {
 func TestReportsAFailedUpdate(t *testing.T) {
 	home, bin := machine(t, false)
 	os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n[ \"$1\" = --version ] && echo '2.1.100 (Claude Code)'\nexit 0\n"), 0o755)
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_YES=1")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_YES=1")
 	if err != nil || !strings.Contains(out, "is older than 2.1.300 and could not be updated") || strings.Contains(out, "(install)") {
 		t.Fatalf("a failed update must be reported and setup skipped: %v\n%s", err, out)
 	}
@@ -295,7 +295,7 @@ func TestNoPathHintForAClaudeAlreadyOnPath(t *testing.T) {
 	home, bin := machine(t, true) // claude on PATH
 	os.MkdirAll(filepath.Join(home, ".local", "bin"), 0o755)
 	os.WriteFile(filepath.Join(home, ".local", "bin", "claude"), []byte(fakeClaude), 0o755) // a stale copy
-	_, out, err := runOn(t, release(t, false), home, bin, "CLAUDEFORGE_NO_SETUP=1")
+	_, out, err := runOn(t, release(t, false), home, bin, "STEELGATE_NO_SETUP=1")
 	if err != nil || strings.Contains(out, "~/.local/bin") {
 		t.Fatalf("no PATH advice for ~/.local/bin when claude is already found: %v\n%s", err, out)
 	}

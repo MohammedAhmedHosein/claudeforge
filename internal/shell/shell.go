@@ -118,7 +118,9 @@ func Segments(command string) []Segment {
 	command = fdDup.ReplaceAllString(command, " ")
 	tokens, err := Lex(SeparateLines(command), ";|&()")
 	if err != nil {
-		tokens = strings.Fields(regexp.MustCompile(`([;|&()]+)`).ReplaceAllString(command, " $1 "))
+		// Quotes this lexer cannot pair up (comments, $'...' escapes): every line counts as its own
+		// command, so a quote it misreads cannot fold a later line into an earlier one's arguments.
+		tokens = strings.Fields(regexp.MustCompile(`([;|&()]+)`).ReplaceAllString(strings.ReplaceAll(command, "\n", " ; "), " $1 "))
 	}
 	var out []Segment
 	var argv []string
@@ -142,23 +144,26 @@ type Heredoc struct {
 	Body  string
 }
 
-var heredocStart = regexp.MustCompile(`<<-?\s*(['"]?)(\w+)(['"]?)`)
+var heredocStart = regexp.MustCompile(`<<-?\s*\\?(['"]?)(\w+)(['"]?)`) // <<EOF, <<'EOF', <<"EOF", <<\EOF
 
 // SplitHeredocs removes heredoc bodies from command and returns them separately. It does not
-// decide who reads a body; callers check the words of the introducing line.
+// decide who reads a body; callers check the words of the introducing line. As in the shell, a
+// `<<` inside quotes starts nothing: such text stays in the command and is checked.
 func SplitHeredocs(command string) (string, []Heredoc) {
 	lines := strings.Split(command, "\n")
 	var out []string
 	var docs []Heredoc
+	var open []quoteFrame // the shell contexts open at the start of the line
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		out = append(out, line)
-		matches := heredocStart.FindAllStringSubmatch(line, -1)
-		for _, m := range matches {
-			if m[1] != m[3] {
-				continue
+		next, outside := scanQuotes(line, open)
+		open = next
+		for _, m := range heredocStart.FindAllStringSubmatchIndex(line, -1) {
+			if !outside[m[0]] || line[m[2]:m[3]] != line[m[6]:m[7]] || (m[0] > 0 && line[m[0]-1] == '<') {
+				continue // quoted, mismatched quotes, or a <<< here-string
 			}
-			tag := m[2]
+			tag := line[m[4]:m[5]]
 			var body []string
 			j := i + 1
 			for ; j < len(lines); j++ {
@@ -181,6 +186,95 @@ func SplitHeredocs(command string) (string, []Heredoc) {
 	return strings.Join(out, "\n"), docs
 }
 
+// quoteFrame is one shell context: the quote or expansion open in it and how many brackets it has
+// open. `$(` starts a new context, also inside double quotes, as in the shell. In arithmetic
+// (`$((`, `((`, `$[`) and parameter expansion (`${`), `<<` is a shift or text, never a heredoc.
+type quoteFrame struct {
+	quote byte // 0; '\'' or '"'; 'A' for $'...'; 'M' arithmetic; 'B' $[...]; 'P' ${...}
+	depth int
+}
+
+// scanQuotes walks one line starting from the contexts open at its start and returns the contexts
+// at its end and, for each byte, whether it is plain shell text: outside quotes, expansions and
+// comments, where a `<<` really starts a heredoc.
+func scanQuotes(line string, open []quoteFrame) ([]quoteFrame, []bool) {
+	st := append([]quoteFrame{}, open...)
+	if len(st) == 0 {
+		st = []quoteFrame{{}}
+	}
+	outside := make([]bool, len(line))
+	escaped := false
+	wordStart := func(i int) bool { return i == 0 || strings.ContainsRune(" \t;&|(", rune(line[i-1])) }
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		top := &st[len(st)-1]
+		next := byte(0)
+		if i+1 < len(line) {
+			next = line[i+1]
+		}
+		outside[i] = top.quote == 0 && !escaped
+		switch {
+		case escaped:
+			escaped = false
+		case c == '\\' && top.quote != '\'':
+			escaped = true
+		case top.quote == 'M' || top.quote == 'B' || top.quote == 'P':
+			openCh, closeCh := map[byte][2]byte{'M': {'(', ')'}, 'B': {'[', ']'}, 'P': {'{', '}'}}[top.quote][0], map[byte][2]byte{'M': {'(', ')'}, 'B': {'[', ']'}, 'P': {'{', '}'}}[top.quote][1]
+			switch {
+			case c == openCh:
+				top.depth++
+			case c == closeCh && top.depth > 0:
+				top.depth--
+			case c == closeCh && top.quote != 'M':
+				st = st[:len(st)-1]
+			case c == closeCh && next == ')': // the end of (( ... ))
+				st = st[:len(st)-1]
+				i++
+			}
+		case top.quote == 'A':
+			if c == '\'' {
+				top.quote = 0
+			}
+		case top.quote != '\'' && c == '$' && next == '(' && i+2 < len(line) && line[i+2] == '(':
+			st = append(st, quoteFrame{quote: 'M'})
+			i += 2
+		case top.quote != '\'' && c == '$' && next == '(':
+			st = append(st, quoteFrame{})
+			i++
+		case top.quote != '\'' && c == '$' && next == '{':
+			st = append(st, quoteFrame{quote: 'P'})
+			i++
+		case top.quote != '\'' && c == '$' && next == '[':
+			st = append(st, quoteFrame{quote: 'B'})
+			i++
+		case top.quote == 0 && c == '$' && next == '\'':
+			top.quote = 'A'
+			i++
+		case top.quote == 0 && c == '(' && next == '(' && wordStart(i):
+			st = append(st, quoteFrame{quote: 'M'})
+			i++
+		case top.quote == 0 && c == '#' && wordStart(i):
+			for k := i; k < len(line); k++ { // a comment: nothing after it on this line counts
+				outside[k] = false
+			}
+			return st, outside
+		case top.quote == 0 && c == '(':
+			top.depth++
+		case top.quote == 0 && c == ')':
+			if top.depth > 0 {
+				top.depth--
+			} else if len(st) > 1 {
+				st = st[:len(st)-1]
+			}
+		case top.quote == 0 && (c == '\'' || c == '"'):
+			top.quote = c
+		case (top.quote == '\'' || top.quote == '"') && c == top.quote:
+			top.quote = 0
+		}
+	}
+	return st, outside
+}
+
 var substitution = regexp.MustCompile("\\$\\(([^()]+)\\)|`([^`]+)`")
 
 // Substitutions returns the commands inside $(...) and backticks, and the line with each replaced
@@ -201,13 +295,21 @@ func Substitutions(command string) ([]string, string) {
 const Runtime = "__RUNTIME__"
 
 // Shells are programs that run their argument as a script.
-var Shells = set("sh bash zsh dash ksh fish")
+var Shells = set("sh bash zsh dash ksh ksh93 mksh ash fish")
 
 var (
-	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec noglob xargs timeout gtimeout rtk")
+	wrappers = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec setsid noglob nocorrect repeat - xargs timeout gtimeout rtk " +
+		"arch pkexec unshare systemd-run unbuffer ssh-agent sandbox-exec runuser taskset flock chroot script") // zsh: nocorrect, repeat N, - (exec)
+	// operandBefore: wrappers that take one operand before the command, and what it looks like
+	operandBefore = map[string]*regexp.Regexp{"flock": regexp.MustCompile(`.`), "chroot": regexp.MustCompile(`.`),
+		"script": regexp.MustCompile(`.`), "taskset": regexp.MustCompile(`^((0[xX])?[0-9a-fA-F]+|[0-9,-]+)$`)}
 	runners       = set("npx bunx pnpx")
-	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
-		"timeout": set("-s -k --signal --kill-after"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
+	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "doas": set("-u -C"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
+		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"),
+		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G --user --group --supp-group"), "unshare": set("--map-user --map-group --propagation --setgroups -S -G --setuid --setgid -R --root -w --wd"),
+		"systemd-run": set("-u -p -E -M -H --host --unit --property --setenv --machine --working-directory --on-calendar --description --slice --uid --gid --nice"),
+		"taskset":     set("-c --cpu-list"), "flock": set("-w -E --wait --timeout --conflict-exit-code"), "chroot": set("--userspec --groups"),
+		"pkexec": set("--user"), "arch": set("-arch"), "ssh-agent": set("-a -t -E -P -O"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
 	toolRunners  = map[string]string{"bundle": "exec", "uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "conda": "run", "mamba": "run", "micromamba": "run"}
 	envRunners   = map[string]string{"railway": "run", "doppler": "run", "op": "run", "infisical": "run", "dotenv": "", "env-cmd": ""}
 	runnerValues = set("-n --name -p --prefix --with --env-file --python --project --directory -e --env --environment -s --service -c --config -f --file")
@@ -231,6 +333,25 @@ type Command struct {
 	// RemoteEnv names an environment runner (railway run, doppler run, ...) the command runs
 	// under; "prod" when its options name production.
 	RemoteEnv string
+	// Wrappers holds each wrapper Unwrap passed through with the words after it (sudo -u x script -c
+	// '...' gives [sudo -u x script -c '...'] and [script -c '...']): some run text of their own.
+	Wrappers [][]string
+}
+
+// GroupTakesNext reports whether a group of short options (-iu, -eo, +eo) takes the next word as a
+// value. As getopt reads it, the first letter that takes a value swallows the rest of the word, so
+// only a group whose first such letter is its last takes the next word: -iu root, but not -uroot.
+func GroupTakesNext(group string, values map[string]bool) bool {
+	if len(group) < 2 || group[1] == '-' {
+		return false
+	}
+	sign := group[:1]
+	for j := 1; j < len(group); j++ {
+		if values[sign+group[j:j+1]] {
+			return j == len(group)-1
+		}
+	}
+	return false
 }
 
 // Unwrap drops VAR=value, wrappers (sudo, env, timeout ...) and runners (npx, uv run, railway run ...).
@@ -239,7 +360,10 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 	var c Command
 	argv = append([]string(nil), argv...)
 	for len(argv) > 0 {
-		head := filepath.Base(argv[0])
+		name := filepath.Base(argv[0])
+		// Wrappers are recognised in any letter case (SUDO, Env): case-insensitive file systems run
+		// them. The program itself keeps its spelling; callers decide how to compare it.
+		head := strings.TrimSuffix(strings.ToLower(name), ".exe")
 		switch {
 		case regexp.MustCompile(`^\w+=`).MatchString(argv[0]):
 			c.Assignments = append(c.Assignments, argv[0])
@@ -247,14 +371,29 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 		case controlWords[head]:
 			argv = argv[1:]
 		case wrappers[head] || runners[head]:
+			c.Wrappers = append(c.Wrappers, argv)
 			values := wrapperValues[head]
 			argv = argv[1:]
+			listGiven := false // taskset -c LIST or -p: the CPUs are an option's value, not an operand
 			for len(argv) > 0 && (strings.HasPrefix(argv[0], "-") || regexp.MustCompile(`^\d+[smhd]?$`).MatchString(argv[0])) {
 				flag := argv[0]
 				argv = argv[1:]
-				if values[flag] && len(argv) > 0 {
+				group := len(flag) > 2 && flag[0] == '-' && flag[1] != '-'
+				if head == "taskset" && (flag == "--cpu-list" || flag == "--pid" || strings.HasPrefix(flag, "--cpu-list=") || strings.HasPrefix(flag, "--pid=") ||
+					(group || len(flag) == 2) && strings.ContainsAny(flag[1:], "cp")) {
+					listGiven = true
+				}
+				// -u root, and -iu root or -ac 0-3; not -uroot, whose value is attached
+				if (values[flag] || (group && GroupTakesNext(flag, values))) && len(argv) > 0 {
 					argv = argv[1:]
 				}
+				if flag == "--" {
+					break
+				}
+			}
+			// flock FILE, chroot DIR, script FILE (macOS), taskset MASK: an operand before the command
+			if skip, ok := operandBefore[head]; ok && !listGiven && len(argv) > 1 && skip.MatchString(argv[0]) {
+				argv = argv[1:]
 			}
 		case (head == "pnpm" || head == "yarn" || head == "npm" || head == "bun") && len(argv) > 1 && (argv[1] == "exec" || argv[1] == "dlx" || argv[1] == "x"):
 			var rest []string
@@ -267,7 +406,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 		case (head == "pnpm" || head == "yarn" || head == "bun") && len(argv) > 1 && isTool != nil && isTool(argv[1]):
 			argv = argv[1:]
 		case head == "docker-compose":
-			return Command{Assignments: c.Assignments, Program: "docker", Args: append([]string{"compose"}, argv[1:]...), RemoteEnv: c.RemoteEnv}
+			return Command{Assignments: c.Assignments, Program: "docker", Args: append([]string{"compose"}, argv[1:]...), RemoteEnv: c.RemoteEnv, Wrappers: c.Wrappers}
 		case toolRunners[head] != "" && len(argv) > 1 && argv[1] == toolRunners[head]:
 			argv = skipOptions(argv[2:])
 		case hasKey(envRunners, head) && (envRunners[head] == "" || (len(argv) > 1 && argv[1] == envRunners[head])):
@@ -293,7 +432,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 				argv = skipOptions(rest)
 			}
 		default:
-			c.Program, c.Args = head, argv[1:]
+			c.Program, c.Args = name, argv[1:]
 			return c
 		}
 	}

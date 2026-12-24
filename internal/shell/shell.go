@@ -298,7 +298,7 @@ const Runtime = "__RUNTIME__"
 var Shells = set("sh bash zsh dash ksh fish")
 
 var (
-	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec noglob xargs timeout gtimeout rtk")
+	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec noglob nocorrect repeat - xargs timeout gtimeout rtk") // zsh: nocorrect, repeat N, - (exec)
 	runners       = set("npx bunx pnpx")
 	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
 		"timeout": set("-s -k --signal --kill-after"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}

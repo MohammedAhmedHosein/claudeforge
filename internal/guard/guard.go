@@ -65,12 +65,28 @@ func set(words string) map[string]bool {
 }
 
 // Command checks a shell command line run in cwd.
-func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
+func Command(command, cwd string) Verdict {
+	if len(command) > maxCommand {
+		return Verdict{"ask", "it is too long to check in time"}
+	}
+	return inspect(command, cwd, 0)
+}
+
+// maxCommand bounds the work per check, which grows with nesting, so the hook answers within its
+// timeout: beyond it Claude Code would go ahead unchecked.
+const maxCommand = 200_000
 
 // PowerShell checks a command for the PowerShell tool. Backslashes are path separators there, not
 // escapes, so paths are normalised to forward slashes before the shared checks run.
 func PowerShell(command, cwd string) Verdict {
-	if locationName.MatchString(command) {
+	if len(command) > maxCommand {
+		return Verdict{"ask", "it is too long to check in time"}
+	}
+	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
+	if psRunsText.MatchString(command) {
+		return Verdict{"ask", "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
+	}
+	if locationName.MatchString(strings.ReplaceAll(command, "`", "")) { // ` escapes letters in PowerShell names
 		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 	}
 	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
@@ -80,6 +96,14 @@ func PowerShell(command, cwd string) Verdict {
 // environment variable in too many ways ($env:, ${env:}, Set-Item, New-Item, .NET calls, names held in
 // variables) to tell them apart, so any PowerShell command naming one asks.
 var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)\b`)
+
+// psBlockComment is a PowerShell block comment; psRunsText finds PowerShell running code held in text
+// (Invoke-Expression, Invoke-Command, script blocks made from strings, encoded commands) or handing a
+// command to another shell, none of which the shared checks can see into.
+var (
+	psBlockComment = regexp.MustCompile(`(?s)<#.*?#>`)
+	psRunsText     = regexp.MustCompile(`(?i)\b(iex|invoke-expression|invoke-command|start-job|start-threadjob)\b|\[scriptblock\]::create|(^|[\s;|&(])\.\s*\{|-e(nc(odedcommand)?)?\s+[A-Za-z0-9+/=]{8,}|\b(powershell|pwsh)(\.exe)?\s.*\s-c(ommand)?\b|\bcmd(\.exe)?\s+/[ck]\b`)
+)
 
 func inspect(command, cwd string, depth int) Verdict {
 	return inspectAs(command, cwd, depth, true)

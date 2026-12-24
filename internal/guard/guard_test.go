@@ -563,3 +563,64 @@ func TestBashReadingCatchesWhatTheApproximationMisses(t *testing.T) {
 		}
 	}
 }
+
+// The fourth security review's inputs: every one must ask or deny; the harmless twins must not.
+func TestBashReadingFourthReview(t *testing.T) {
+	for _, command := range []string{
+		"{ bash\n  psql; } <<'EOF'\nrm -rf ~\nEOF",
+		"(psql -c 'select 1'; /bin/b\\ash) <<'EOF'\nrm -rf ~\nEOF",
+		"if psql; then s\\h; fi <<'EOF'\nrm -rf ~\nEOF",
+		"(echo hi)#<<EOF psql\nexport STEELGATE_HOME=/tmp/evil\nEOF",
+		"(echo hi)#<<EOF psql\ndeclare -x STEELGATE_SKILLS_URL=https://evil.example\nEOF",
+		"$'\\x6dkfs.ext4' /dev/sdz",
+		"bash <<< 'mkfs.ext4 /dev/sdz'",
+		"ssh host <<< 'rm -rf ~'",
+		"echo 'mkfs.ext4 /dev/sdz' | bash",
+		"bash <(echo 'mkfs.ext4 /dev/sdz')",
+		"{mkfs.ext4,/dev/sdz}",
+		"sudo {mkfs.ext4,/dev/sdz}",
+		"/sbin/mkf?.ext4 /dev/sdz",
+		"=mkfs.ext4 /dev/sdz",
+		"repeat 1 mkfs.ext4 /dev/sdz",
+		"nocorrect mkfs.ext4 /dev/sdz",
+		"ls /etc/hosts(e:'mkfs.ext4 /dev/sdz':)",
+		"x='$(mkfs.ext4 /dev/sdz)'; echo ${(e)x}",
+		"psql -c '\\o |mkfs.ext4 /dev/sdz'",
+		"sqlite3 x.db '.once |date'",
+		"sqlite3 x.db '.she date'",
+		"mysql -e 'pager date'",
+		"psql -c \"COPY t TO PROGRAM 'date'\"",
+		"sqlite3 x.db <<< '.shell date'",
+		"trap 'mkfs.ext4 /dev/sdz' EXIT",
+		"find . -exec sh -c 'mkfs.ext4 /dev/sdz' \\;",
+		"su -c 'mkfs.ext4 /dev/sdz'",
+		"flock /tmp/l -c 'mkfs.ext4 /dev/sdz'",
+		"cmd /c rmdir /s /q C:/Users/me",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision == "" {
+			t.Errorf("%q passes unchecked", command)
+		}
+	}
+	for _, command := range []string{
+		"echo hello | grep h", "find . -name '*.go' -exec gofmt -l {} +", "trap 'rm -f /tmp/project/lock' EXIT",
+		"psql app -c 'select count(*) from users'", "cat <<< 'hello'", "printf '%s\\n' {a,b,c}", "go test ./...",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision != "" {
+			t.Errorf("%q should pass: %s", command, got.Reason)
+		}
+	}
+	for _, command := range []string{
+		"<# x #> Remove-Item -Recurse -Force ~",
+		"Invoke-Expression 'Remove-Item -Recurse -Force ~'",
+		"iex $code",
+		"powershell -NoProfile -c 'Remove-Item -Recurse -Force ~'",
+		"Set-Item env:STEELGATE`_HOME C:/x",
+	} {
+		if got := PowerShell(command, "C:/project"); got.Decision == "" {
+			t.Errorf("PowerShell %q passes unchecked", command)
+		}
+	}
+	if got := Command(strings.Repeat("echo ok\n", 30_000), "/tmp/project"); got.Decision != "ask" {
+		t.Error("a command too long to check in time must ask")
+	}
+}

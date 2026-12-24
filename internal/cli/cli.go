@@ -53,8 +53,8 @@ func Main(args []string, io IO) int {
 	if io.Getenv == nil {
 		io.Getenv = os.Getenv
 	}
-	if env.UserHome(io.Getenv) == "" && io.Getenv("STEELGATE_HOME") == "" {
-		return Fail(io, "cannot find your home folder: set HOME (or STEELGATE_HOME) and try again")
+	if env.UserHome(io.Getenv) == "" && (io.Getenv("STEELGATE_HOME") == "" || io.Getenv("CLAUDE_CONFIG_DIR") == "") {
+		return Fail(io, "cannot find your home folder: set HOME (or both STEELGATE_HOME and CLAUDE_CONFIG_DIR) and try again")
 	}
 	start, ok := commands["start"]
 	switch {

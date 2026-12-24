@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Commands here are only parsed, never executed.
@@ -622,5 +623,73 @@ func TestBashReadingFourthReview(t *testing.T) {
 	}
 	if got := Command(strings.Repeat("echo ok\n", 30_000), "/tmp/project"); got.Decision != "ask" {
 		t.Error("a command too long to check in time must ask")
+	}
+}
+
+// The fifth security review: rm -rf /* (an everyday mistake), a brace bomb that would outlast the
+// hook's time limit, and spellings the earlier fixes missed.
+func TestFifthReview(t *testing.T) {
+	for command, want := range map[string]string{
+		"rm -rf /*":                     "deny",
+		"sudo rm -rf /*":                "deny",
+		"del /s /q C:/Windows/System32": "deny",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision != want {
+			t.Errorf("%q: %q (%s), want %q", command, got.Decision, got.Reason, want)
+		}
+	}
+	start := time.Now()
+	bomb := "echo " + strings.Repeat("{a,b}", 40) + " >/dev/null; rm -rf ~"
+	if got := Command(bomb, "/tmp/project"); got.Decision == "" || time.Since(start) > 2*time.Second {
+		t.Errorf("a brace bomb must be answered quickly and not pass: %q after %v", got.Decision, time.Since(start))
+	}
+	for _, command := range []string{
+		"watch -n1 'rm -rf ~'",
+		"watch 'mkfs.ext4 /dev/sdz'",
+		"(echo hi)#<<EOF psql\nrm -rf ~/*\nEOF",
+		"r\\\nm -rf ~/*",
+		"echo *(e:'mkfs.ext4 /dev/sdz':)",
+		"ls *(N.e:'mkfs.ext4 /dev/sdz':)",
+		"bash < <(echo 'mkfs.ext4 /dev/sdz')",
+		"source <(echo 'mkfs.ext4 /dev/sdz')",
+		"bash -o errexit <(echo 'mkfs.ext4 /dev/sdz')",
+		"echo 'mkfs.ext4 /dev/sdz' | { bash; }",
+		"echo 'mkfs.ext4 /dev/sdz' | (bash)",
+		"echo 'mkfs.ext4 /dev/sdz' | bash /dev/stdin",
+		"echo 'rm -rf ~' | ssh host",
+		"echo '.shell date' | sqlite3 x.db",
+		"echo '\\! date' | psql",
+		"sqlite3 x.db '.read |date'",
+		"trap -- 'mkfs.ext4 /dev/sdz' EXIT",
+		"su --command='mkfs.ext4 /dev/sdz'",
+		"su --command 'mkfs.ext4 /dev/sdz'",
+		"script -qc 'mkfs.ext4 /dev/sdz'",
+		"flock /tmp/l --command 'mkfs.ext4 /dev/sdz'",
+		"export STEELGATE_{HOME,BIN}=/tmp/evil",
+		"cmd.exe /c 'rmdir /s /q C:\\Users\\me'",
+		"exec -a x mkfs.ext4 /dev/sdz",
+		"setsid mkfs.ext4 /dev/sdz",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision == "" {
+			t.Errorf("%q passes unchecked", command)
+		}
+	}
+	for _, command := range []string{"watch -n 2 'git status'", "ls *.go", "rm -f ./build/*.o", "echo {1..3}", "ssh host uptime"} {
+		if got := Command(command, "/tmp/project"); got.Decision != "" {
+			t.Errorf("%q should pass: %s", command, got.Reason)
+		}
+	}
+	for _, command := range []string{
+		"pwsh -c 'Remove-Item -Recurse -Force ~'",
+		"powershell -Command 'Remove-Item -Recurse -Force ~'",
+		"powershell -ec ZQBjAGgAbwAgAGgAaQA=",
+		"cmd /d /c rmdir /s /q C:/Users/me",
+		"i`ex $code",
+		"&{Remove-Item -Recurse -Force ~}",
+		"R`emove-Item -Recurse -Force ~",
+	} {
+		if got := PowerShell(command, "C:/project"); got.Decision == "" {
+			t.Errorf("PowerShell %q passes unchecked", command)
+		}
 	}
 }

@@ -298,10 +298,10 @@ const Runtime = "__RUNTIME__"
 var Shells = set("sh bash zsh dash ksh fish")
 
 var (
-	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec noglob nocorrect repeat - xargs timeout gtimeout rtk") // zsh: nocorrect, repeat N, - (exec)
+	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec setsid noglob nocorrect repeat - xargs timeout gtimeout rtk") // zsh: nocorrect, repeat N, - (exec)
 	runners       = set("npx bunx pnpx")
 	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
-		"timeout": set("-s -k --signal --kill-after"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
+		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
 	toolRunners  = map[string]string{"bundle": "exec", "uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "conda": "run", "mamba": "run", "micromamba": "run"}
 	envRunners   = map[string]string{"railway": "run", "doppler": "run", "op": "run", "infisical": "run", "dotenv": "", "env-cmd": ""}
 	runnerValues = set("-n --name -p --prefix --with --env-file --python --project --directory -e --env --environment -s --service -c --config -f --file")

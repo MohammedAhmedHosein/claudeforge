@@ -83,10 +83,11 @@ func PowerShell(command, cwd string) Verdict {
 		return Verdict{"ask", "it is too long to check in time"}
 	}
 	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
+	command = strings.ReplaceAll(command, "`", "")          // ` escapes letters in names: i`ex, R`emove-Item
 	if psRunsText.MatchString(command) {
 		return Verdict{"ask", "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
 	}
-	if locationName.MatchString(strings.ReplaceAll(command, "`", "")) { // ` escapes letters in PowerShell names
+	if locationName.MatchString(command) {
 		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 	}
 	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
@@ -102,7 +103,7 @@ var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILL
 // command to another shell, none of which the shared checks can see into.
 var (
 	psBlockComment = regexp.MustCompile(`(?s)<#.*?#>`)
-	psRunsText     = regexp.MustCompile(`(?i)\b(iex|invoke-expression|invoke-command|start-job|start-threadjob)\b|\[scriptblock\]::create|(^|[\s;|&(])\.\s*\{|-e(nc(odedcommand)?)?\s+[A-Za-z0-9+/=]{8,}|\b(powershell|pwsh)(\.exe)?\s.*\s-c(ommand)?\b|\bcmd(\.exe)?\s+/[ck]\b`)
+	psRunsText     = regexp.MustCompile(`(?i)\b(iex|invoke-expression|invoke-command|start-job|start-threadjob)\b|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|\b(powershell|pwsh)(\.exe)?\b[^\n;|]*\s-(c|co|com|comm|comma|comman|command|e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)\b|\bcmd(\.exe)?\b[^\n;|]*\s/[ck]\b`)
 )
 
 func inspect(command, cwd string, depth int) Verdict {
@@ -178,7 +179,7 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 				verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
 			}
 			if sqlClients[c.Program] {
-				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command))
+				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command), sqlShellEscape(strings.Join(before, " ")))
 			}
 			if c.Program == "curl" || c.Program == "wget" || c.Program == "nc" || c.Program == "ssh" {
 				for _, a := range before {
@@ -519,7 +520,7 @@ func checkRm(args []string) Verdict {
 		case strings.HasPrefix(a, "-"):
 			name := lower[1:] // PowerShell parameters may be abbreviated: -r, -rec, -recurse
 			recursive = recursive || (len(name) >= 1 && strings.HasPrefix("recurse", name))
-		case len(a) == 2 && a[0] == '/':
+		case len(a) == 2 && a[0] == '/' && (a[1]|0x20) >= 'a' && (a[1]|0x20) <= 'z': // a Windows switch; /* is a target
 			recursive = recursive || lower == "/s" // del /s, rd /s
 		default:
 			targets = append(targets, a)

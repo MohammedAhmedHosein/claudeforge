@@ -693,3 +693,70 @@ func TestFifthReview(t *testing.T) {
 		}
 	}
 }
+
+// The sixth security review: checks that could outlast the hook's time limit (where Claude Code goes
+// ahead unchecked) must ask instead, and the missed spellings.
+func TestSixthReview(t *testing.T) {
+	defer func(old time.Duration) { checkTime = old }(checkTime)
+	checkTime = time.Second
+	for name, command := range map[string]string{
+		"overflowing range": "mkfs.ext4 /dev/sdz; false && echo {0..9223372036854775807}",
+		"wrapping range":    "rm -rf ~; : {-9223372036854775807..9223372036854775807}",
+		"many brace words":  "mkfs.ext4 /dev/sdz; " + strings.Repeat("echo {1..998};", 4000),
+		"nested bash -c":    "bash -c 'bash -c \"bash -c " + strings.Repeat("echo {1..998};", 200) + "\"'",
+	} {
+		start := time.Now()
+		got := Command(command, "/tmp/project")
+		if got.Decision == "" || time.Since(start) > 2*time.Second {
+			t.Errorf("%s: %q after %v; it must not pass, and must answer within the limit", name, got.Decision, time.Since(start))
+		}
+	}
+	for _, command := range []string{
+		"echo *(e^'mkfs.ext4 /dev/sdz'^)",
+		"echo *(e{'mkfs.ext4 /dev/sdz'})",
+		"for f in *(e:'mkfs.ext4 /dev/sdz':); do :; done",
+		"a=(*(e:'mkfs.ext4 /dev/sdz':))",
+		"x=${(e):-'$(mkfs.ext4 /dev/sdz)'}",
+		"echo 'rm -rf ~' | ssh -p 22 host",
+		"echo 'rm -rf ~' | ssh -i key host",
+		"echo 'rm -rf ~' | ssh -o BatchMode=yes host",
+		"echo 'mkfs.ext4 /dev/sdz' | bash -s foo",
+		"echo 'mkfs.ext4 /dev/sdz' | bash -s -- -c x",
+		"echo 'mkfs.ext4 /dev/sdz' | sudo -s",
+		"echo 'mkfs.ext4 /dev/sdz' | su",
+		"echo 'mkfs.ext4 /dev/sdz' | busybox sh",
+		"pwsh -NoProfile 'Remove-Item -Recurse -Force ~'",
+		"powershell -ExecutionPolicy Bypass mkfs.ext4 /dev/sdz",
+		"cmd /c\"rmdir /s /q C:/Users/me\"",
+		"cmd /q/c rmdir /s /q C:/Users/me",
+		"rm -rf /*/",
+		"rm -rf /?",
+		"rm -rf /U*",
+		"script -q /dev/null rm -rf ~",
+		"arch -arm64 rm -rf ~",
+		"flock /tmp/l rm -rf ~",
+		"unbuffer rm -rf ~",
+		"psql -f <(echo '\\! date')",
+		"sqlite3 x.db < <(echo '.shell date')",
+		"printf '\\\\! mkfs.ext4 /dev/sdz' | psql",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision == "" {
+			t.Errorf("%q passes unchecked", command)
+		}
+	}
+	for _, command := range []string{"ssh -p 22 host uptime", "echo hi | ssh host cat", "pwsh -NoProfile -File build.ps1", "rm -rf ./dist/*", "rm -f /tmp/project/*.log"} {
+		if got := Command(command, "/tmp/project"); got.Decision != "" {
+			t.Errorf("%q should pass: %s", command, got.Reason)
+		}
+	}
+	for _, command := range []string{
+		"powershell Remove-Item -Recurse -Force ~",
+		"powershell.exe -noni Remove-Item -Recurse -Force ~",
+		"Start-Process cmd -ArgumentList '/c rd /s /q C:/'",
+		"icm { Remove-Item -Recurse -Force ~ }",
+	} {
+		if got := PowerShell(command, "C:/project"); got.Decision == "" {
+			t.Errorf("PowerShell %q passes unchecked", command)
+		}
+	}
+}

@@ -1,9 +1,9 @@
 package guard
 
 import (
-	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/expand"
@@ -14,8 +14,9 @@ import (
 
 // bashCommand is one simple command as bash reads it.
 type bashCommand struct {
-	argv  []string // assignments first (NAME=value), then the words; parts known only at run time are shell.Runtime
-	input []string // heredoc and here-string bodies fed to this command
+	argv           []string // assignments first (NAME=value), then the words; parts known only at run time are shell.Runtime
+	input          []string // heredoc and here-string bodies fed to this command
+	generatedInput bool     // its input comes from <(...)
 }
 
 // bashReading is what a real shell parser finds in a command line.
@@ -37,15 +38,42 @@ func bashView(command string) (r bashReading, ok bool) {
 			return r, false
 		}
 	}
+	bodies := map[*syntax.Word]bool{} // heredoc bodies are text, not words zsh expands
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if rd, isRedirect := node.(*syntax.Redirect); isRedirect && rd.Hdoc != nil {
+			bodies[rd.Hdoc] = true
+		}
+		return true
+	})
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if w, isWord := node.(*syntax.Word); isWord && !bodies[w] {
+			r.rawWords = append(r.rawWords, expandingParts(command, w)...)
+		}
+		return true
+	})
 	readsCommands := func(call *syntax.CallExpr) bool { // a shell or ssh reading commands from its input
-		c := shell.Unwrap(callArgv(call), isTool)
+		argv := callArgv(call)
+		if len(argv) > 0 && programName(argv[0]) == "sudo" && (hasFlag(argv[1:], "-s") || hasFlag(argv[1:], "-i")) && len(nonFlags(argv[1:])) == 0 {
+			return true // sudo -s, sudo -i: a root shell reading the pipe
+		}
+		c := shell.Unwrap(argv, isTool)
 		name := programName(c.Program)
-		rest := nonFlags(c.Args)
+		args := c.Args
+		if name == "busybox" && len(args) > 0 && shell.Shells[programName(args[0])] {
+			name, args = programName(args[0]), args[1:]
+		}
+		rest := operands(args, nil)
 		switch {
 		case shell.Shells[name]:
-			return !hasFlag(c.Args, "-c") && (len(rest) == 0 || rest[0] == "-" || rest[0] == "/dev/stdin" || rest[0] == "/dev/fd/0")
+			if hasFlag(args, "-c") {
+				return false
+			}
+			stdin := map[string]bool{"-": true, "/dev/stdin": true, "/dev/fd/0": true, "/proc/self/fd/0": true}
+			return hasFlag(args, "-s") || len(rest) == 0 || stdin[rest[0]]
+		case name == "su":
+			return !hasFlag(args, "-c") && !hasFlag(args, "--command") // su without a command runs a shell on the input
 		case name == "ssh":
-			return len(rest) <= 1 // only the host: the input is the remote command
+			return len(operands(args, sshValues)) <= 1 // only the host: the input is the remote command
 		}
 		return false
 	}
@@ -62,6 +90,7 @@ func bashView(command string) (r bashReading, ok bool) {
 			}
 		case *syntax.Stmt:
 			var input []string
+			generatedInput := false
 			for _, rd := range x.Redirs {
 				switch {
 				case rd.Hdoc != nil:
@@ -69,6 +98,7 @@ func bashView(command string) (r bashReading, ok bool) {
 				case rd.Op == syntax.WordHdoc && rd.Word != nil:
 					input = append(input, wordText(rd.Word))
 				case rd.Op == syntax.RdrIn && rd.Word != nil && strings.Contains(wordText(rd.Word), generated):
+					generatedInput = true
 					if call, isCall := x.Cmd.(*syntax.CallExpr); isCall && readsCommands(call) {
 						r.pipedShells++ // bash < <(...)
 					}
@@ -76,11 +106,8 @@ func bashView(command string) (r bashReading, ok bool) {
 			}
 			switch cmd := x.Cmd.(type) {
 			case *syntax.CallExpr:
-				for _, w := range cmd.Args {
-					r.rawWords = append(r.rawWords, expandingParts(command, w)...)
-				}
 				if argv := callArgv(cmd); len(argv) > 0 {
-					r.cmds = append(r.cmds, bashCommand{argv: argv, input: input})
+					r.cmds = append(r.cmds, bashCommand{argv: argv, input: input, generatedInput: generatedInput})
 				}
 			case *syntax.DeclClause: // export, declare, local, readonly, typeset, nameref
 				argv := []string{cmd.Variant.Value}
@@ -169,8 +196,10 @@ func braceWords(w *syntax.Word, limit int) ([]string, bool) {
 	return out, true
 }
 
-// braceCount estimates how many words a word's braces make, stopping once past limit.
+// braceCount estimates how many words a word's braces make, stopping once past limit. Sequence
+// bounds are checked before any arithmetic, so huge numbers cannot overflow into a small count.
 func braceCount(w *syntax.Word, limit int) int {
+	over := limit + 1
 	count := 1
 	for _, part := range w.Parts {
 		b, isBrace := part.(*syntax.BraceExp)
@@ -179,27 +208,30 @@ func braceCount(w *syntax.Word, limit int) int {
 		}
 		n := 0
 		if b.Sequence {
-			n = limit + 1 // {1..N}: treat a range as possibly large; ranges in commands are rare
+			n = over // unless both bounds are small numbers
 			if len(b.Elems) >= 2 {
-				var from, to int
-				if _, err := fmt.Sscan(b.Elems[0].Lit(), &from); err == nil {
-					if _, err := fmt.Sscan(b.Elems[1].Lit(), &to); err == nil {
-						n = to - from
-						if n < 0 {
-							n = -n
-						}
-						n++
+				from, errFrom := strconv.Atoi(b.Elems[0].Lit())
+				to, errTo := strconv.Atoi(b.Elems[1].Lit())
+				if errFrom == nil && errTo == nil && from > -limit && from < limit && to > -limit && to < limit {
+					if n = to - from; n < 0 {
+						n = -n
 					}
+					n++
+				} else if len(b.Elems[0].Lit()) == 1 && len(b.Elems[1].Lit()) == 1 {
+					n = 128 // {a..z}: letters
 				}
 			}
 		} else {
 			for _, e := range b.Elems {
-				n += braceCount(e, limit)
+				if n += braceCount(e, limit); n > limit {
+					return over
+				}
 			}
 		}
-		if count *= n; count > limit {
-			return count
+		if n <= 0 || n > limit || count > limit/n {
+			return over
 		}
+		count *= n
 	}
 	return count
 }
@@ -300,19 +332,49 @@ func programName(p string) string {
 	return strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(filepath.Base(p)), ".exe"), "=")
 }
 
-// hasFlag reports a flag among a shell's options, also combined (-lc, -ec).
+// hasFlag reports a flag among a program's options, before any "--": exactly, or for a one-letter
+// flag also combined with others (-lc, -ec).
 func hasFlag(args []string, flag string) bool {
+	letter := len(flag) == 2 && flag[0] == '-'
 	for _, a := range args {
-		if a == flag || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a[1:], strings.TrimPrefix(flag, "-"))) {
+		switch {
+		case a == "--":
+			return false
+		case a == flag:
+			return true
+		case letter && strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a[1:], flag[1:]):
 			return true
 		}
 	}
 	return false
 }
 
+// sshValues are ssh options that take a value, so the value is not the host or the command.
+var sshValues = map[string]bool{"-p": true, "-i": true, "-o": true, "-l": true, "-F": true, "-J": true, "-b": true, "-c": true, "-D": true,
+	"-E": true, "-e": true, "-L": true, "-m": true, "-O": true, "-Q": true, "-R": true, "-S": true, "-W": true, "-w": true}
+
+// operands are the arguments that are not options or option values, everything after "--" included.
+func operands(args []string, values map[string]bool) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return append(out, args[i+1:]...)
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if values[a] {
+				i++
+			}
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // zshCode finds zsh constructs that run code while expanding a word: glob qualifiers (e:..:) and
 // (+func), and the ${(e)...} parameter flag.
-var zshCode = regexp.MustCompile(`\((#q)?[^()\s]*[e+][:.'"(]|\$\{\([^)]*e[^)]*\)`)
+var zshCode = regexp.MustCompile(`\((#q)?[^()\s]*(e[^\w\s)]|\+[A-Za-z_])|\$\{\([^)]*e[^)]*\)`)
 
 // bashChecks applies the guard's checks to every command bash would run, input included, on top of
 // the guard's own reading: wherever the two differ, the stricter verdict wins.
@@ -365,6 +427,14 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 		}
 		if sqlClients[c.Program] {
 			verdicts = append(verdicts, sqlShellEscape(strings.Join(c.Args, "\n")))
+			if cmd.generatedInput || strings.Contains(strings.Join(raw.Args, " "), generated) {
+				verdicts = append(verdicts, Verdict{"ask", "the SQL client reads commands made when it runs"}) // psql -f <(...), psql < <(...)
+			}
+		}
+		if len(cmd.argv) > 0 && !strings.Contains(cmd.argv[0], "=") {
+			if direct := programName(cmd.argv[0]); direct != c.Program { // also what a wrapper itself runs: script -c, flock -c
+				verdicts = append(verdicts, nestedCommand(direct, plainRuntime(cmd.argv[1:]), cwd, depth)...)
+			}
 		}
 		if (shell.Shells[c.Program] && !hasFlag(raw.Args, "-c")) || c.Program == "source" || c.Program == "." {
 			for _, a := range raw.Args { // bash <(...), bash -o errexit <(...), source <(...)
@@ -402,16 +472,6 @@ func commandArg(args []string) (string, bool) {
 
 // nestedCommand checks the command that programs such as find -exec, trap, su -c or cmd /c run.
 func nestedCommand(program string, args []string, cwd string, depth int) []Verdict {
-	after := func(flags ...string) (string, bool) {
-		for i, a := range args {
-			for _, flag := range flags {
-				if strings.EqualFold(a, flag) && i+1 < len(args) {
-					return args[i+1], true
-				}
-			}
-		}
-		return "", false
-	}
 	switch program {
 	case "trap":
 		rest := args
@@ -451,26 +511,48 @@ func nestedCommand(program string, args []string, cwd string, depth int) []Verdi
 		}
 		return out
 	case "powershell", "pwsh":
-		if s, ok := after("-c", "-command", "-co", "-com", "-comm", "-comma", "-comman"); ok {
-			return []Verdict{PowerShell(s, cwd)}
-		}
-		for _, a := range args {
-			if l := strings.ToLower(a); l == "-e" || l == "-ec" || l == "-en" || strings.HasPrefix(l, "-enc") {
-				return []Verdict{{"ask", "it runs an encoded PowerShell command that cannot be checked"}}
+		for i := 0; i < len(args); i++ {
+			name := strings.ToLower(strings.TrimLeft(args[i], "-/"))
+			if !strings.HasPrefix(args[i], "-") && !strings.HasPrefix(args[i], "/") {
+				// The first argument that is not an option: Windows PowerShell runs it (and the rest) as
+				// a command; pwsh runs it as a script file. Either way, check it as a command.
+				return []Verdict{powerShell(strings.Join(args[i:], " "), cwd)}
 			}
-		}
-		if rest := nonFlags(args); len(rest) > 0 && !hasFlag(args, "-file") && !hasFlag(args, "-f") {
-			return []Verdict{PowerShell(strings.Join(rest, " "), cwd)} // Windows PowerShell runs a bare argument as a command
+			switch {
+			case psParam(name, "command", 1):
+				if i+1 < len(args) {
+					return []Verdict{powerShell(strings.Join(args[i+1:], " "), cwd)}
+				}
+			case psParam(name, "encodedcommand", 1) || name == "ec" || name == "en":
+				return []Verdict{{"ask", "it runs an encoded PowerShell command that cannot be checked"}}
+			case psParam(name, "file", 1):
+				return nil // a script file: its text is not here to check
+			case psParam(name, "executionpolicy", 2) || name == "ep" || psParam(name, "windowstyle", 1) || psParam(name, "configurationname", 4) ||
+				psParam(name, "workingdirectory", 2) || name == "wd" || psParam(name, "outputformat", 2) || name == "of" || psParam(name, "inputformat", 2) ||
+				psParam(name, "version", 1) || psParam(name, "psconsolefile", 3) || psParam(name, "settingsfile", 2) || psParam(name, "custompipename", 2):
+				i++ // the option's value
+			}
 		}
 	case "cmd":
 		for i, a := range args {
-			if strings.EqualFold(a, "/c") || strings.EqualFold(a, "/k") {
+			// /c or /k, possibly after other switches (/q/c) or followed by the command (/c"..." /cdir)
+			if m := cmdSwitch.FindStringIndex(a); m != nil {
+				text := strings.TrimSpace(a[m[1]:] + " " + strings.Join(args[i+1:], " "))
 				// cmd's text uses backslashes as path separators, not escapes
-				return []Verdict{inspect(strings.ReplaceAll(strings.Join(args[i+1:], " "), `\`, "/"), cwd, depth+1)}
+				return []Verdict{inspect(strings.ReplaceAll(text, `\`, "/"), cwd, depth+1)}
 			}
 		}
 	}
 	return nil
+}
+
+// cmdSwitch finds cmd's /c or /k at the start of an argument, possibly after other switches.
+var cmdSwitch = regexp.MustCompile(`(?i)^(/[a-z](:[^/]*)?)*?/[ck]`)
+
+// psParam reports whether name is an abbreviation of a PowerShell parameter at least min letters long,
+// as powershell.exe and pwsh accept them.
+func psParam(name, full string, min int) bool {
+	return len(name) >= min && strings.HasPrefix(full, name)
 }
 
 // sqlShellEscape asks when SQL client input runs a shell command: psql \! and \o or \g to a pipe;
@@ -483,4 +565,4 @@ func sqlShellEscape(text string) Verdict {
 	return Verdict{}
 }
 
-var sqlEscape = regexp.MustCompile(`(?mi)(^|\s|;|['"])(\\!|\\[og]\s*['"]?\||\.(sh|she|shel|shell|sy|sys|syst|syste|system)\b|\.(once|output|read|import)\s+['"]?\||system\s|pager\s|!!)|\bto\s+program\b`)
+var sqlEscape = regexp.MustCompile(`(?mi)(^|\s|;|['"])(\\+!|\\[og]\s*['"]?\||\.(sh|she|shel|shell|sy|sys|syst|syste|system)\b|\.(once|output|read|import)\s+['"]?\||system\s|pager\s|!!)|\bto\s+program\b`)

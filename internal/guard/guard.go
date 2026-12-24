@@ -26,6 +26,7 @@ type Verdict struct{ Decision, Reason string }
 
 var (
 	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
+	rootGlob     = regexp.MustCompile(`^(/|~/|\$\{?HOME\}?/)[^/]*[*?\[]`) // /*/, /?, /U*, ~/D*: a wildcard in the first folder
 	systemDirs   = regexp.MustCompile(`(?i)^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|\$env:(USERPROFILE|HOMEDRIVE|SystemRoot)/?\*?|[a-z]:/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?|[a-z]:/(Windows|Users|Program Files[^/]*|ProgramData)(/[^/]*)?/?\*?)$`)
 	homeFolder   = regexp.MustCompile(`^(~|\$\{?HOME\}?|/Users/[^/]+|/home/[^/]+)/([^/*]+)/?\*?$`)
 	personal     = set("Desktop Documents Downloads Pictures Movies Music .ssh .claude .config .gnupg .aws .kube")
@@ -69,7 +70,33 @@ func Command(command, cwd string) Verdict {
 	if len(command) > maxCommand {
 		return Verdict{"ask", "it is too long to check in time"}
 	}
-	return inspect(command, cwd, 0)
+	return withinTime(func() Verdict { return inspect(command, cwd, 0) })
+}
+
+// checkTime is how long a check may take. The hook has 10 seconds, and when it runs out Claude Code
+// goes ahead unchecked; a check that is not finished in time asks instead.
+var checkTime = 4 * time.Second
+
+// withinTime runs a check with checkTime as its limit. A check that panics asks too: inside the
+// goroutine no other recovery would see it, and a crashed hook lets the command through.
+func withinTime(check func() Verdict) Verdict {
+	done := make(chan Verdict, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- Verdict{"ask", "the guard could not check it"}
+			}
+		}()
+		done <- check()
+	}()
+	timer := time.NewTimer(checkTime)
+	defer timer.Stop()
+	select {
+	case v := <-done:
+		return v
+	case <-timer.C:
+		return Verdict{"ask", "it takes too long to check"}
+	}
 }
 
 // maxCommand bounds the work per check, which grows with nesting, so the hook answers within its
@@ -82,6 +109,11 @@ func PowerShell(command, cwd string) Verdict {
 	if len(command) > maxCommand {
 		return Verdict{"ask", "it is too long to check in time"}
 	}
+	return withinTime(func() Verdict { return powerShell(command, cwd) })
+}
+
+// powerShell checks a PowerShell command; nested checks call it directly, inside the caller's time.
+func powerShell(command, cwd string) Verdict {
 	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
 	command = strings.ReplaceAll(command, "`", "")          // ` escapes letters in names: i`ex, R`emove-Item
 	if psRunsText.MatchString(command) {
@@ -103,7 +135,7 @@ var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILL
 // command to another shell, none of which the shared checks can see into.
 var (
 	psBlockComment = regexp.MustCompile(`(?s)<#.*?#>`)
-	psRunsText     = regexp.MustCompile(`(?i)\b(iex|invoke-expression|invoke-command|start-job|start-threadjob)\b|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|\b(powershell|pwsh)(\.exe)?\b[^\n;|]*\s-(c|co|com|comm|comma|comman|command|e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)\b|\bcmd(\.exe)?\b[^\n;|]*\s/[ck]\b`)
+	psRunsText     = regexp.MustCompile(`(?i)\b(iex|icm|invoke-expression|invoke-command|start-job|start-threadjob)\b|\.invoke\(|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|(^|[\s;|&(])(powershell|pwsh)(\.exe)?\b|\bcmd(\.exe)?\b[^\n;|]*\s/[a-z/:]*[ck]\b|start-process\b[^\n;|]*\b(cmd|powershell|pwsh)\b`)
 )
 
 func inspect(command, cwd string, depth int) Verdict {
@@ -530,6 +562,9 @@ func checkRm(args []string) Verdict {
 		return Verdict{}
 	}
 	for _, t := range targets {
+		if rootGlob.MatchString(t) {
+			return Verdict{"deny", "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+		}
 		if systemDirs.MatchString(t) {
 			return Verdict{"deny", "it deletes a system or home folder (" + t + ")"}
 		}

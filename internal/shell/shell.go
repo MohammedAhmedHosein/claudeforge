@@ -295,13 +295,16 @@ func Substitutions(command string) ([]string, string) {
 const Runtime = "__RUNTIME__"
 
 // Shells are programs that run their argument as a script.
-var Shells = set("sh bash zsh dash ksh fish")
+var Shells = set("sh bash zsh dash ksh ksh93 mksh ash fish")
 
 var (
-	wrappers      = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec setsid noglob nocorrect repeat - xargs timeout gtimeout rtk") // zsh: nocorrect, repeat N, - (exec)
-	runners       = set("npx bunx pnpx")
-	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
-		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
+	wrappers = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec setsid noglob nocorrect repeat - xargs timeout gtimeout rtk " +
+		"arch pkexec unshare systemd-run unbuffer ssh-agent sandbox-exec runuser taskset flock chroot script") // zsh: nocorrect, repeat N, - (exec)
+	operandWrappers = set("taskset flock chroot script")
+	runners         = set("npx bunx pnpx")
+	wrapperValues   = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
+		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"),
+		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G"), "systemd-run": set("-u -p --unit --property"), "unshare": set("--map-user --map-group"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
 	toolRunners  = map[string]string{"bundle": "exec", "uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "conda": "run", "mamba": "run", "micromamba": "run"}
 	envRunners   = map[string]string{"railway": "run", "doppler": "run", "op": "run", "infisical": "run", "dotenv": "", "env-cmd": ""}
 	runnerValues = set("-n --name -p --prefix --with --env-file --python --project --directory -e --env --environment -s --service -c --config -f --file")
@@ -352,6 +355,13 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 				if values[flag] && len(argv) > 0 {
 					argv = argv[1:]
 				}
+				if flag == "--" {
+					break
+				}
+			}
+			// taskset MASK, flock FILE, chroot DIR, script FILE (macOS): an operand before the command
+			if operandWrappers[head] && len(argv) > 1 {
+				argv = argv[1:]
 			}
 		case (head == "pnpm" || head == "yarn" || head == "npm" || head == "bun") && len(argv) > 1 && (argv[1] == "exec" || argv[1] == "dlx" || argv[1] == "x"):
 			var rest []string

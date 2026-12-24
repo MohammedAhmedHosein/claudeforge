@@ -760,3 +760,68 @@ func TestSixthReview(t *testing.T) {
 		}
 	}
 }
+
+// The seventh security review: wrappers in front of programs that run text of their own, PowerShell
+// options this code does not know, the value of a wrapper's option taken for the program, and
+// sudo or doas shells reading a pipe.
+func TestSeventhReview(t *testing.T) {
+	for _, command := range []string{
+		"sudo runuser -l root -c 'rm -rf ~'",
+		"sudo -u deploy script -qc 'git push --force origin main' /dev/null",
+		"sudo script -c 'mkfs.ext4 /dev/sdz'",
+		"sudo flock /tmp/l -c 'mkfs.ext4 /dev/sdz'",
+		"nohup script -qc 'mkfs.ext4 /dev/sdz' /dev/null",
+		"timeout 5 flock /tmp/l -c 'mkfs.ext4 /dev/sdz'",
+		"env script -c 'mkfs.ext4 /dev/sdz' log",
+		"FOO=1 script -c 'mkfs.ext4 /dev/sdz'",
+		"FOO=1 runuser -u x -- sh -c 'mkfs.ext4 /dev/sdz'",
+		"sudo -u root script --command 'mkfs.ext4 /dev/sdz' /dev/null",
+		"pwsh -ConfigurationFile x.pssc -c \"git push --force origin main\"",
+		"powershell -ConfigurationFile x.pssc -Command \"Remove-Item -Recurse -Force C:/Windows\"",
+		"pwsh -ea abc -c \"git push --force origin main\"",
+		"taskset -c 0 rm -rf ~",
+		"taskset 3 rm -rf ~",
+		"taskset 0x3 rm -rf ~",
+		"flock -w 0.5 /tmp/l rm -rf ~",
+		"chroot --userspec u:g / mkfs.ext4 /dev/sdz",
+		"pkexec --user root mkfs.ext4 /dev/sdz",
+		"arch -arch x86_64 mkfs.ext4 /dev/sdz",
+		"systemd-run --working-directory / mkfs.ext4 /dev/sdz",
+		"systemd-run --on-calendar daily mkfs.ext4 /dev/sdz",
+		"ssh-agent -a /tmp/s mkfs.ext4 /dev/sdz",
+		"echo 'mkfs.ext4 /dev/sdz' | sudo -u root -s",
+		"echo 'mkfs.ext4 /dev/sdz' | sudo -i -u root",
+		"echo 'mkfs.ext4 /dev/sdz' | sudo --login",
+		"echo 'mkfs.ext4 /dev/sdz' | sudo --shell",
+		"echo 'mkfs.ext4 /dev/sdz' | doas -s",
+		"echo 'mkfs.ext4 /dev/sdz' | bash -o pipefail",
+		"print -l *(ex'mkfs.ext4 /dev/sdz'x)",
+		"print -l *(e1mkfs.ext4 /dev/sdz1)",
+		"cmd /r git push --force origin main",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision == "" {
+			t.Errorf("%q passed: it must ask or be blocked", command)
+		}
+	}
+	// Wildcards: all of the disk's top or all of home is blocked; a pattern inside home asks.
+	for command, want := range map[string]string{
+		"rm -rf /*":         "deny",
+		"rm -rf ~/*":        "deny",
+		"rm -rf ~/.*":       "deny",
+		"rm -rf $HOME/*":    "deny",
+		"rm -rf /tmp*":      "deny",
+		"rm -rf ~/*.log":    "ask",
+		"rm -rf ~/build-*":  "ask",
+		"rm -rf ./build-*":  "",
+		"rm -rf build/*":    "",
+		"flock /tmp/l make": "",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision != want {
+			t.Errorf("%q: %q (%s), want %q", command, got.Decision, got.Reason, want)
+		}
+	}
+	// A program's own -c after a wrapper is not the wrapper's command text.
+	if got := Command("flock /tmp/l git -c user.name=x push --force origin main", "/tmp/project"); got.Decision != "deny" {
+		t.Errorf("git push --force behind flock must still be blocked: %q", got.Decision)
+	}
+}

@@ -300,11 +300,16 @@ var Shells = set("sh bash zsh dash ksh ksh93 mksh ash fish")
 var (
 	wrappers = set("sudo doas env command builtin nohup time nice ionice stdbuf caffeinate exec setsid noglob nocorrect repeat - xargs timeout gtimeout rtk " +
 		"arch pkexec unshare systemd-run unbuffer ssh-agent sandbox-exec runuser taskset flock chroot script") // zsh: nocorrect, repeat N, - (exec)
-	operandWrappers = set("taskset flock chroot script")
-	runners         = set("npx bunx pnpx")
-	wrapperValues   = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
+	// operandBefore: wrappers that take one operand before the command, and what it looks like
+	operandBefore = map[string]*regexp.Regexp{"flock": regexp.MustCompile(`.`), "chroot": regexp.MustCompile(`.`),
+		"script": regexp.MustCompile(`.`), "taskset": regexp.MustCompile(`^(0[xX][0-9a-fA-F]+|[0-9,-]+)$`)}
+	runners       = set("npx bunx pnpx")
+	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
 		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"),
-		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G"), "systemd-run": set("-u -p --unit --property"), "unshare": set("--map-user --map-group"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
+		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G"), "unshare": set("--map-user --map-group"),
+		"systemd-run": set("-u -p -E -M --unit --property --setenv --machine --working-directory --on-calendar --description --slice --uid --gid --nice"),
+		"taskset":     set("-c --cpu-list"), "flock": set("-w -E --wait --timeout --conflict-exit-code"), "chroot": set("--userspec --groups"),
+		"pkexec": set("--user"), "arch": set("-arch"), "ssh-agent": set("-a -t -E -P -O"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
 	toolRunners  = map[string]string{"bundle": "exec", "uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "conda": "run", "mamba": "run", "micromamba": "run"}
 	envRunners   = map[string]string{"railway": "run", "doppler": "run", "op": "run", "infisical": "run", "dotenv": "", "env-cmd": ""}
 	runnerValues = set("-n --name -p --prefix --with --env-file --python --project --directory -e --env --environment -s --service -c --config -f --file")
@@ -328,6 +333,9 @@ type Command struct {
 	// RemoteEnv names an environment runner (railway run, doppler run, ...) the command runs
 	// under; "prod" when its options name production.
 	RemoteEnv string
+	// Wrappers holds each wrapper Unwrap passed through with the words after it (sudo -u x script -c
+	// '...' gives [sudo -u x script -c '...'] and [script -c '...']): some run text of their own.
+	Wrappers [][]string
 }
 
 // Unwrap drops VAR=value, wrappers (sudo, env, timeout ...) and runners (npx, uv run, railway run ...).
@@ -347,6 +355,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 		case controlWords[head]:
 			argv = argv[1:]
 		case wrappers[head] || runners[head]:
+			c.Wrappers = append(c.Wrappers, argv)
 			values := wrapperValues[head]
 			argv = argv[1:]
 			for len(argv) > 0 && (strings.HasPrefix(argv[0], "-") || regexp.MustCompile(`^\d+[smhd]?$`).MatchString(argv[0])) {
@@ -359,8 +368,8 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 					break
 				}
 			}
-			// taskset MASK, flock FILE, chroot DIR, script FILE (macOS): an operand before the command
-			if operandWrappers[head] && len(argv) > 1 {
+			// flock FILE, chroot DIR, script FILE (macOS), taskset MASK: an operand before the command
+			if skip, ok := operandBefore[head]; ok && len(argv) > 1 && skip.MatchString(argv[0]) {
 				argv = argv[1:]
 			}
 		case (head == "pnpm" || head == "yarn" || head == "npm" || head == "bun") && len(argv) > 1 && (argv[1] == "exec" || argv[1] == "dlx" || argv[1] == "x"):
@@ -374,7 +383,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 		case (head == "pnpm" || head == "yarn" || head == "bun") && len(argv) > 1 && isTool != nil && isTool(argv[1]):
 			argv = argv[1:]
 		case head == "docker-compose":
-			return Command{Assignments: c.Assignments, Program: "docker", Args: append([]string{"compose"}, argv[1:]...), RemoteEnv: c.RemoteEnv}
+			return Command{Assignments: c.Assignments, Program: "docker", Args: append([]string{"compose"}, argv[1:]...), RemoteEnv: c.RemoteEnv, Wrappers: c.Wrappers}
 		case toolRunners[head] != "" && len(argv) > 1 && argv[1] == toolRunners[head]:
 			argv = skipOptions(argv[2:])
 		case hasKey(envRunners, head) && (envRunners[head] == "" || (len(argv) > 1 && argv[1] == envRunners[head])):

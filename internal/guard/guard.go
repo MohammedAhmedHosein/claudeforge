@@ -26,7 +26,8 @@ type Verdict struct{ Decision, Reason string }
 
 var (
 	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
-	rootGlob     = regexp.MustCompile(`^(/|~/|\$\{?HOME\}?/)[^/]*[*?\[]`) // /*/, /?, /U*, ~/D*: a wildcard in the first folder
+	rootGlob     = regexp.MustCompile(`^(/|~/|\$\{?HOME\}?/)[^/]*[*?\[]`)                             // /*/, /?, /U*, ~/D*: a wildcard in the first folder
+	wholeTop     = regexp.MustCompile(`^(/[^/]*[*?\[]|(~|\$\{?HOME\}?)/\.?([*?]+|\[[^\]/]*\])(/|$))`) // any wildcard at the disk's top, or all of home
 	systemDirs   = regexp.MustCompile(`(?i)^(/|/\*|~|~/|~/\*|\$\{?HOME\}?/?\*?|\$env:(USERPROFILE|HOMEDRIVE|SystemRoot)/?\*?|[a-z]:/?\*?|/(Users|System|Library|Applications|usr|etc|bin|sbin|var|opt|home|private|Volumes)(/[^/]*)?/?\*?|[a-z]:/(Windows|Users|Program Files[^/]*|ProgramData)(/[^/]*)?/?\*?)$`)
 	homeFolder   = regexp.MustCompile(`^(~|\$\{?HOME\}?|/Users/[^/]+|/home/[^/]+)/([^/*]+)/?\*?$`)
 	personal     = set("Desktop Documents Downloads Pictures Movies Music .ssh .claude .config .gnupg .aws .kube")
@@ -135,7 +136,7 @@ var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILL
 // command to another shell, none of which the shared checks can see into.
 var (
 	psBlockComment = regexp.MustCompile(`(?s)<#.*?#>`)
-	psRunsText     = regexp.MustCompile(`(?i)\b(iex|icm|invoke-expression|invoke-command|start-job|start-threadjob)\b|\.invoke\(|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|(^|[\s;|&(])(powershell|pwsh)(\.exe)?\b|\bcmd(\.exe)?\b[^\n;|]*\s/[a-z/:]*[ck]\b|start-process\b[^\n;|]*\b(cmd|powershell|pwsh)\b`)
+	psRunsText     = regexp.MustCompile(`(?i)\b(iex|icm|invoke-expression|invoke-command|start-job|start-threadjob)\b|\.invoke\(|\[scriptblock\]::create|(^|[\s;|&(])[.&]\s*\{|(^|[\s;|&(])(powershell|pwsh)(\.exe)?\b|\bcmd(\.exe)?\b[^\n;|]*\s/[a-z/:]*[ckr]\b|start-process\b[^\n;|]*\b(cmd|powershell|pwsh)\b`)
 )
 
 func inspect(command, cwd string, depth int) Verdict {
@@ -562,8 +563,11 @@ func checkRm(args []string) Verdict {
 		return Verdict{}
 	}
 	for _, t := range targets {
-		if rootGlob.MatchString(t) {
+		if wholeTop.MatchString(t) {
 			return Verdict{"deny", "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+		}
+		if rootGlob.MatchString(t) { // ~/*.log, ~/build-*: maybe meant, but it reaches folders in your home
+			return Verdict{"ask", "it deletes everything a wildcard matches in your home folder (" + t + ")"}
 		}
 		if systemDirs.MatchString(t) {
 			return Verdict{"deny", "it deletes a system or home folder (" + t + ")"}

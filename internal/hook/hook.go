@@ -92,6 +92,10 @@ var observers []func(*Context, []*Result)
 // Observers cannot change the answer; the recorder uses this to log decisions.
 func Observe(fn func(*Context, []*Result)) { observers = append(observers, fn) }
 
+// observeUntil is how long after the hook starts recording may still run. Claude Code waits for the
+// process and gives up at the hook's timeout (10 seconds for tools), so this stays well below it.
+var observeUntil = 8 * time.Second
+
 // Events maps CLI event names to Claude Code's names.
 var Events = map[string]string{
 	"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "pre-tool-use": "PreToolUse",
@@ -136,11 +140,27 @@ func Run(event string, stdin io.Reader, stdout, stderr io.Writer, forgeHome stri
 	if out != nil {
 		json.NewEncoder(stdout).Encode(out)
 	}
-	for _, observe := range observers {
-		func() {
-			defer func() { recover() }()
-			observe(ctx, results)
+	// Observers record what happened. The answer is already printed, but Claude Code waits for the
+	// process to end, and gives up after the hook's timeout (10 s for tools); recording must never be
+	// what makes it give up, so it gets whatever time is left before 8 s and is dropped after that.
+	if left := observeUntil - time.Since(ctx.Started); left > 0 && len(observers) > 0 {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for _, observe := range observers {
+				func() {
+					defer func() { recover() }()
+					observe(ctx, results)
+				}()
+			}
 		}()
+		timer := time.NewTimer(left)
+		select {
+		case <-done:
+		case <-timer.C:
+			logError(ctx, "observers", fmt.Errorf("recording took too long and was skipped"))
+		}
+		timer.Stop()
 	}
 	if len(failures) > 0 {
 		fmt.Fprintf(stderr, "steelgate %s: %s\n", event, strings.Join(failures, "; "))

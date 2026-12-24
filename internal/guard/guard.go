@@ -70,16 +70,23 @@ func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
 // PowerShell checks a command for the PowerShell tool. Backslashes are path separators there, not
 // escapes, so paths are normalised to forward slashes before the shared checks run.
 func PowerShell(command, cwd string) Verdict {
-	if powershellLocation.MatchString(command) {
+	if locationName.MatchString(command) {
 		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 	}
-	return inspect(strings.ReplaceAll(command, `\`, "/"), cwd, 0)
+	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
 }
 
-// powershellLocation is PowerShell setting one of Steelgate's location variables (either name).
-var powershellLocation = regexp.MustCompile(`(?i)(\$env:|SetEnvironmentVariable\(\s*['"])(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)\b`)
+// locationName is one of Steelgate's location variables under either name. PowerShell can set an
+// environment variable in too many ways ($env:, ${env:}, Set-Item, New-Item, .NET calls, names held in
+// variables) to tell them apart, so any PowerShell command naming one asks.
+var locationName = regexp.MustCompile(`(?i)\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)\b`)
 
 func inspect(command, cwd string, depth int) Verdict {
+	return inspectAs(command, cwd, depth, true)
+}
+
+// inspectAs checks command; asBash adds bash's own reading of it (PowerShell commands skip that).
+func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 	if depth > 4 {
 		return Verdict{"ask", "it nests shells too deeply to check"}
 	}
@@ -87,7 +94,7 @@ func inspect(command, cwd string, depth int) Verdict {
 	inner, flat := shell.Substitutions(text)
 	var verdicts []Verdict
 	for _, in := range inner {
-		verdicts = append(verdicts, inspect(in, cwd, depth+1))
+		verdicts = append(verdicts, inspectAs(in, cwd, depth+1, false) /* bash's reading of the whole command already covers $(...) */)
 	}
 	if forkBomb.MatchString(text) {
 		return Verdict{"deny", "it is a fork bomb"}
@@ -110,13 +117,14 @@ func inspect(command, cwd string, depth int) Verdict {
 		}
 		switch {
 		case readBy(shell.Shells) || words["ssh"]:
-			verdicts = append(verdicts, inspect(doc.Body, cwd, depth+1))
+			verdicts = append(verdicts, inspectAs(doc.Body, cwd, depth+1, asBash))
 		case readBy(sqlClients):
 			verdicts = append(verdicts, checkSQL(doc.Body, command))
 		default:
 			// Usually text for a file or a program, but if this was not really a heredoc the shell
 			// runs these lines: anything dangerous in them is the user's call (fail closed).
-			if v := inspect(doc.Body, cwd, depth+1); v.Decision != "" {
+			// Checked line by line, not as bash: it is usually text, which need not be valid bash.
+			if v := inspectAs(doc.Body, cwd, depth+1, false); v.Decision != "" {
 				verdicts = append(verdicts, Verdict{"ask", "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
 			}
 		}
@@ -133,7 +141,7 @@ func inspect(command, cwd string, depth int) Verdict {
 		// (comments, $'...' escapes, odd heredoc forms), its lines run as commands. Fail closed.
 		for _, a := range seg.Argv {
 			if strings.Contains(a, "\n") {
-				if v := inspect(a, cwd, depth+1); v.Decision != "" {
+				if v := inspectAs(a, cwd, depth+1, false); v.Decision != "" {
 					verdicts = append(verdicts, Verdict{"ask", "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
 				}
 			}
@@ -157,6 +165,9 @@ func inspect(command, cwd string, depth int) Verdict {
 			}
 		}
 		previous, before = c.Program, c.Args
+	}
+	if asBash {
+		verdicts = append(verdicts, bashChecks(command, cwd, depth)...)
 	}
 	for _, wanted := range []string{"deny", "ask"} {
 		for _, v := range verdicts {
@@ -285,6 +296,13 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		for _, a := range c.Assignments {
 			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
 				return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+			}
+		}
+	}
+	if program == "printf" || program == "read" || program == "mapfile" || program == "readarray" {
+		for _, a := range args { // printf -v NAME, read NAME: with `set -a` these reach the commands that follow
+			if locationName.MatchString(a) && forgeLocation(a+"=") {
+				return Verdict{"ask", "it sets one of Steelgate's location variables"}
 			}
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
 	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 	"github.com/MohammedAhmedHosein/steelgate/internal/version"
 )
@@ -51,6 +52,9 @@ const (
 func Main(args []string, io IO) int {
 	if io.Getenv == nil {
 		io.Getenv = os.Getenv
+	}
+	if env.UserHome(io.Getenv) == "" && io.Getenv("STEELGATE_HOME") == "" {
+		return Fail(io, "cannot find your home folder: set HOME (or STEELGATE_HOME) and try again")
 	}
 	start, ok := commands["start"]
 	switch {

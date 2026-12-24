@@ -93,7 +93,7 @@ func home(getenv Getenv) string {
 	if u, err := user.Current(); err == nil && u.HomeDir != "" {
 		return u.HomeDir
 	}
-	return os.TempDir()
+	return "" // unknown: cli.Main refuses to start rather than use a shared or relative folder
 }
 
 // OptionalTools are looked up on PATH; none of them is required.

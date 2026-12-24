@@ -20,3 +20,8 @@ The user's projects, credentials on the machine, remote environments (DEV, QA, U
 
 ## Out of scope
 A malicious local user, a compromised Claude Code binary, and deliberate attacks by a model instructed to evade the guard. Use Claude Code's sandbox for those.
+
+## How the guard reads commands (0.3.0)
+
+The guard reads each command twice: with its own fast parser, and with a real shell parser (mvdan.cc/sh) that follows bash's rules (zsh's when bash's grammar does not fit). Every command the shell would run is checked, and the stricter verdict wins, so comments, line continuations, quotes and heredoc delimiters cannot hide a command from the checks. Text that is probably data (heredoc bodies not fed to a shell, quoted text spanning lines) is also checked line by line, and anything dangerous in it asks. A command neither grammar can read asks. Replaying 53,187 real Claude Code commands, this asked about 75 more than before (0.14%), mostly long multi-line scripts. Still out of scope: commands whose words exist only at run time (variables, files read by the command), and programs renamed by the user.
+

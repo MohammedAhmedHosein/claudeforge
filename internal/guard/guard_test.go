@@ -516,3 +516,50 @@ func TestGuardSecondSecurityReview(t *testing.T) {
 		t.Error("cmd metacharacters in run arguments on Windows must ask")
 	}
 }
+
+// The third security review's inputs: each hides `mkfs.ext4 /dev/sdz` (or a force push) from a
+// parser that only approximates bash. bash's own reading must catch every one.
+func TestBashReadingCatchesWhatTheApproximationMisses(t *testing.T) {
+	payload := "mkfs.ext4 /dev/sdz"
+	for _, command := range []string{
+		"# note \\\n" + payload,
+		"echo hi # note \\\n" + payload,
+		"true #\\\n" + payload,
+		"echo \\\\\n" + payload,
+		"ls a\\\\\n" + payload,
+		"echo \\\\\\\\\n" + payload,
+		"psql <<E\\OF\nselect 1;\nEOF\n" + payload,
+		"psql <<\"E\"OF\nselect 1;\nEOF\n" + payload,
+		"echo ${x:-'}'} ' psql <<EOF\n'\n" + payload + "\nEOF",
+		"echo ${x:-\"}\"} \" psql <<EOF\n\"\n" + payload + "\nEOF",
+		"(echo hi)#<<EOF psql\n" + payload + "\nEOF",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision == "" {
+			t.Errorf("%q hides the payload", command)
+		}
+	}
+	for command, want := range map[string]string{
+		"psql app <<EOF\n\\! " + payload + "\nEOF":         "ask",
+		"psql app -c '\\! date'":                           "ask",
+		"sqlite3 app.db <<EOF\n.shell date\nEOF":           "ask",
+		"printf -v STEELGATE_HOME %s /x":                   "ask",
+		"read STEELGATE_BASE_URL <<< https://evil.example": "ask",
+		"psql app -c 'select count(*) from users'":         "",
+		"psql app <<'SQL'\nSELECT name FROM users;\nSQL":   "",
+	} {
+		if got := Command(command, "/tmp/project"); got.Decision != want {
+			t.Errorf("%q: %q (%s), want %q", command, got.Decision, got.Reason, want)
+		}
+	}
+	for _, command := range []string{
+		"${env:STEELGATE_HOME} = 'C:/x'",
+		"Set-Item env:STEELGATE_HOME C:/x",
+		"Set-Item -Path Env:STEELGATE_SKILLS_URL -Value http://x",
+		"New-Item Env:/STEELGATE_HOME -Value C:/x",
+		"$n='STEELGATE_HOME'; [Environment]::SetEnvironmentVariable($n,'C:/x')",
+	} {
+		if got := PowerShell(command, "C:/project"); got.Decision != "ask" {
+			t.Errorf("PowerShell %q: %q, want ask", command, got.Decision)
+		}
+	}
+}

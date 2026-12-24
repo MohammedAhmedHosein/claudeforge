@@ -328,6 +328,23 @@ func TestShellLoaderIsQuietWithAnOlderSteelgate(t *testing.T) {
 	}
 }
 
+// The user's cd hooks (an auto-ls chpwd, nvm's cd alias) must not run while the integration loads:
+// what they print would be evaluated.
+func TestShellLoaderSkipsTheUsersCdHooks(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "steelgate"), []byte("#!/bin/sh\n[ \"$1 $2\" = 'shell init' ] && echo 'echo LOADED'\n"), 0o755)
+	for shell, hooks := range map[string]string{
+		"zsh":  "chpwd() { echo HOOK; }; alias cd='echo ALIAS; builtin cd'; ",
+		"bash": "cd() { echo HOOK; builtin cd \"$@\"; }; ",
+	} {
+		out, ok := runShellScript(t, shell, hooks+loader(shell)+"echo end", dir)
+		out = strings.TrimSpace(strings.ReplaceAll(out, "bash: no job control in this shell\n", ""))
+		if ok && out != "LOADED\nend" {
+			t.Errorf("%s: a cd hook ran or its output was evaluated:\n%s", shell, out)
+		}
+	}
+}
+
 func TestExpandPathOnlyWholeNames(t *testing.T) {
 	for in, want := range map[string]string{
 		"~/omz":                  "/h/omz",

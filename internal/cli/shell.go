@@ -539,16 +539,17 @@ func expandPath(v, home, zsh string) (string, bool) {
 
 // loader is the body of the block: it finds steelgate on PATH or where it was at install time, and
 // loads the integration, using only what a successful run printed. It runs steelgate from / and
-// hides its errors: a version from before
+// hides its errors (builtin cd, -q in zsh: the user's cd functions and chpwd hooks must not run
+// and print into what is evaluated): a version from before
 // steelgate shell (after a rollback) must not print its usage, or read a folder as a project, in
 // every new terminal. bash's block may land in ~/.profile, which sh also reads, so it checks
 // that bash is reading it.
 func loader(shell string) string {
 	bin := shQuote(selfPath())
 	if shell == "zsh" {
-		return "_sg=${commands[steelgate]:-" + bin + "}\n[[ -x $_sg ]] && _sg_init=$(cd / && \"$_sg\" shell init zsh 2>/dev/null) && eval \"$_sg_init\"\nunset _sg _sg_init\n"
+		return "_sg=${commands[steelgate]:-" + bin + "}\n[[ -x $_sg ]] && _sg_init=$(builtin cd -q / && \"$_sg\" shell init zsh 2>/dev/null) && eval \"$_sg_init\"\nunset _sg _sg_init\n"
 	}
-	return "if [ -n \"${BASH_VERSION-}\" ]; then\n  _sg=$(command -v steelgate 2>/dev/null || printf '%s' " + bin + ")\n  [ -x \"$_sg\" ] && _sg_init=$(cd / && \"$_sg\" shell init bash 2>/dev/null) && eval \"$_sg_init\"\n  unset _sg _sg_init\nfi\n"
+	return "if [ -n \"${BASH_VERSION-}\" ]; then\n  _sg=$(command -v steelgate 2>/dev/null || printf '%s' " + bin + ")\n  [ -x \"$_sg\" ] && _sg_init=$(builtin cd / && \"$_sg\" shell init bash 2>/dev/null) && eval \"$_sg_init\"\n  unset _sg _sg_init\nfi\n"
 }
 
 func block(body string, sep int, created bool) string {

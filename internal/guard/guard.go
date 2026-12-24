@@ -131,11 +131,19 @@ func powerShell(command, cwd string) Verdict {
 	if psRunsText.MatchString(command) {
 		return Verdict{Decision: "ask", Reason: "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
 	}
+	for _, m := range psRedirect.FindAllStringSubmatch(command, -1) { // > FILE, >> FILE, *> FILE
+		if isSteelgateFile(m[1], false) {
+			return selfVerdict(m[1])
+		}
+	}
 	if locationName.MatchString(command) {
 		return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 	}
 	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
 }
+
+// psRedirect finds the file a PowerShell redirect writes to.
+var psRedirect = regexp.MustCompile(`(?:^|[^>-])(?:[1-6*])?>>?\s*(['"]?[^\s'";|&)]+)`)
 
 // locationName is one of Steelgate's location variables under either name. PowerShell can set an
 // environment variable in too many ways ($env:, ${env:}, Set-Item, New-Item, .NET calls, names held in
@@ -194,7 +202,7 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 			// runs these lines: anything dangerous in them is the user's call (fail closed).
 			// Checked line by line, not as bash: it is usually text, which need not be valid bash.
 			if v := inspectAs(doc.Body, cwd, depth+1, false); v.Decision != "" {
-				verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
+				verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line after `<<` would be dangerous if the shell runs it: " + v.Reason, FollowsMode: v.FollowsMode})
 			}
 		}
 	}
@@ -205,13 +213,13 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 		// Case-insensitive file systems (macOS, Windows) run GIT or steelgate.EXE as git and
 		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
-		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c))
+		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c), selfProtect(c))
 		// A quoted word spanning lines: if the shell reads its quotes differently from this parser
 		// (comments, $'...' escapes, odd heredoc forms), its lines run as commands. Fail closed.
 		for _, a := range seg.Argv {
 			if strings.Contains(a, "\n") {
 				if v := inspectAs(a, cwd, depth+1, false); v.Decision != "" {
-					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
+					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason, FollowsMode: v.FollowsMode})
 				}
 			}
 		}
@@ -375,35 +383,6 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
 		return risk("it affects the whole computer")
 	}
-	if program == "" { // only assignments: with `set -a` (or a later export) they reach the commands that follow
-		for _, a := range c.Assignments {
-			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
-				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
-			}
-		}
-	}
-	if program == "printf" || program == "read" || program == "mapfile" || program == "readarray" {
-		for _, a := range args { // printf -v NAME, read NAME: with `set -a` these reach the commands that follow
-			if locationName.MatchString(a) && forgeLocation(a+"=") {
-				return Verdict{Decision: "ask", Reason: "it sets one of Steelgate's location variables"}
-			}
-		}
-	}
-	if program == "export" || program == "declare" || program == "typeset" || program == "setx" || program == "local" || program == "readonly" {
-		for _, a := range args {
-			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
-				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings or skill server for the commands that follow"}
-			}
-		}
-	}
-	if program == "claude" && len(args) >= 3 && args[0] == "plugin" && (args[1] == "uninstall" || args[1] == "remove" || args[1] == "disable" ||
-		(args[1] == "marketplace" && (args[2] == "remove" || args[2] == "rm"))) {
-		for _, a := range args[2:] {
-			if !strings.HasPrefix(a, "-") && (strings.HasPrefix(a, "steelgate") || strings.HasPrefix(a, "claudeforge")) {
-				return Verdict{Decision: "ask", Reason: "it switches Steelgate off (its guard and checks stop until it is installed again)"}
-			}
-		}
-	}
 	if steelgate(name) {
 		if len(args) > 0 && args[0] == "run" {
 			// `steelgate run` runs its arguments (one argument as a shell script): judge them as
@@ -411,11 +390,6 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			inner := args[1:]
 			if len(inner) > 0 && inner[0] == "--" {
 				inner = inner[1:]
-			}
-			for _, a := range c.Assignments {
-				if forgeLocation(a) {
-					return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server or download source for the command it runs"}
-				}
 			}
 			switch len(inner) {
 			case 0:
@@ -434,9 +408,6 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 				}
 				return inspect(shellJoin(inner), cwd, depth+1)
 			}
-		}
-		if reason := steelgateAsk(args, c.Assignments); reason != "" {
-			return Verdict{Decision: "ask", Reason: "it " + reason}
 		}
 		return Verdict{}
 	}
@@ -889,44 +860,247 @@ func Write(path, content string) Verdict {
 	if !strings.HasPrefix(name, ".env") && secrets.Contains(content) {
 		return Verdict{Decision: "deny", Reason: "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
 	}
-	if steelgateFiles.MatchString(path) {
+	if isSteelgateFile(path, false) {
 		return selfVerdict(path)
 	}
 	return Verdict{}
 }
 
+// selfProtect finds a command that switches Steelgate off or changes where it comes from. It runs
+// beside check, not inside it, so no other ask found first (production, TLS) can hide it, and its ask
+// holds in every permission mode.
+func selfProtect(c shell.Command) Verdict {
+	program, args := strings.TrimSuffix(strings.ToLower(c.Program), ".exe"), c.Args
+	name := program
+	if a, ok := aliases[program]; ok {
+		name = a
+	}
+	switch {
+	case program == "": // only assignments: with `set -a` (or a later export) they reach the commands that follow
+		for _, a := range c.Assignments {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
+				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+			}
+		}
+	case program == "printf" || program == "read" || program == "mapfile" || program == "readarray":
+		for _, a := range args { // printf -v NAME, read NAME: with `set -a` these reach the commands that follow
+			if locationName.MatchString(a) && forgeLocation(a+"=") {
+				return Verdict{Decision: "ask", Reason: "it sets one of Steelgate's location variables"}
+			}
+		}
+	case program == "export" || program == "declare" || program == "typeset" || program == "setx" || program == "local" || program == "readonly":
+		for _, a := range args {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
+				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings or skill server for the commands that follow"}
+			}
+		}
+	case program == "claude" && len(args) >= 3 && args[0] == "plugin" && (args[1] == "uninstall" || args[1] == "remove" || args[1] == "disable" ||
+		(args[1] == "marketplace" && (args[2] == "remove" || args[2] == "rm"))):
+		for _, a := range args[2:] {
+			if !strings.HasPrefix(a, "-") && (strings.HasPrefix(a, "steelgate") || strings.HasPrefix(a, "claudeforge")) {
+				return Verdict{Decision: "ask", Reason: "it switches Steelgate off (its guard and checks stop until it is installed again)"}
+			}
+		}
+	case steelgate(name):
+		if len(args) > 0 && args[0] == "run" {
+			for _, a := range c.Assignments {
+				if forgeLocation(a) {
+					return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server or download source for the command it runs"}
+				}
+			}
+			return Verdict{}
+		}
+		if reason := steelgateAsk(args, c.Assignments); reason != "" {
+			return Verdict{Decision: "ask", Reason: "it " + reason}
+		}
+	}
+	return Verdict{}
+}
+
 // steelgateFiles are Steelgate's own folder and program, and the Claude Code files that switch it on
-// (settings files, installed plugins). Changing or deleting them turns the guard off, so the guard
-// always asks first, in every permission mode.
-var steelgateFiles = regexp.MustCompile(`(^|/)\.(steelgate|claudeforge)(/|$)|(^|/)bin/(steelgate|claudeforge)[^/]*$|(^|/)\.claude/(settings(\.local)?\.json|plugins)(/|$)`)
+// (settings files, installed plugins), with the folders that hold them. Changing, moving or deleting
+// them turns the guard off, so the guard always asks first, in every permission mode. Paths are
+// matched after cleanTarget and in lower case (macOS and Windows disks ignore case).
+var steelgateFiles = regexp.MustCompile(`(^|/)\.(steelgate|claudeforge)(/|$)|(^|/)\.local/bin/(steelgate|claudeforge)[^/]*$|(^|/)programs/(steelgate|claudeforge)(/|$)|(^|/)\.claude/(settings(\.local)?\.json|plugins)(/|$)`)
+
+// steelgateFolders hold steelgateFiles among others: deleting or moving the whole folder, or
+// unpacking into it, reaches them too; copying one more file into it does not.
+var steelgateFolders = regexp.MustCompile(`(^|/)\.local/bin/?$|(^|/)\.claude/?$`)
+
+// protectedPaths are the same files as written in commands, for globs: ~/.steel* or ~/.claude/plugin?
+// reach them without spelling them out.
+var protectedPaths = []string{"~/.steelgate", "~/.claudeforge", "~/.local/bin/steelgate", "~/.local/bin/claudeforge",
+	"~/.claude/settings.json", "~/.claude/settings.local.json", "~/.claude/plugins"}
+
+// protectedFolders are steelgateFolders as written in commands.
+var protectedFolders = []string{"~/.local/bin", "~/.claude"}
+
+// isSteelgateFile reports a target, as written in a command or a tool call, that is one of
+// steelgateFiles (or, with folders, steelgateFolders), or a glob that can match one.
+func isSteelgateFile(t string, folders bool) bool {
+	t = strings.ToLower(cleanTarget(strings.Trim(strings.ReplaceAll(t, `\`, "/"), `"'`)))
+	if steelgateFiles.MatchString(t) || (folders && steelgateFolders.MatchString(t)) {
+		return true
+	}
+	if !strings.ContainsAny(t, "*?[") {
+		return false
+	}
+	for _, prefix := range []string{"${home}", "$home", "$env:userprofile"} {
+		if strings.HasPrefix(t, prefix) {
+			t = "~" + t[len(prefix):]
+		}
+	}
+	if !strings.HasPrefix(t, "~/") {
+		return false // a relative glob (rm *) is about the current folder, not the home folder
+	}
+	glob, err := regexp.Compile("^" + globPattern(t) + "$")
+	if err != nil {
+		return false
+	}
+	paths := protectedPaths
+	if folders {
+		paths = append(append([]string(nil), paths...), protectedFolders...)
+	}
+	for _, p := range paths {
+		if glob.MatchString(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// globPattern turns a shell glob into a regular expression: * and ? stay within one folder.
+func globPattern(g string) string {
+	var b strings.Builder
+	for i := 0; i < len(g); i++ {
+		switch c := g[i]; c {
+		case '*':
+			b.WriteString(`[^/]*`)
+		case '?':
+			b.WriteString(`[^/]`)
+		case '[':
+			if j := strings.IndexByte(g[i:], ']'); j > 1 {
+				set := strings.Replace(g[i+1:i+j], "!", "^", 1)
+				b.WriteString("[" + strings.ReplaceAll(set, `\`, `\\`) + "]")
+				i += j
+				continue
+			}
+			b.WriteString(`\[`)
+		default:
+			b.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	return b.String()
+}
+
+// scriptFiles are the files sed or perl edits: its arguments without options, option values (-e
+// SCRIPT) and, for sed without -e or -f, the script itself (the first plain argument).
+func scriptFiles(args []string, valued map[string]bool, sed bool) []string {
+	var files []string
+	scriptGiven := !sed
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case valued[a]:
+			scriptGiven = true
+			i++
+		case strings.HasPrefix(a, "--expression=") || strings.HasPrefix(a, "--file="):
+			scriptGiven = true
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+		case a == "":
+		default:
+			files = append(files, a)
+		}
+	}
+	if !scriptGiven && len(files) > 0 {
+		files = files[1:]
+	}
+	return files
+}
 
 func selfVerdict(target string) Verdict {
 	return Verdict{Decision: "ask", Reason: "it changes Steelgate itself or the Claude Code settings that switch it on (" + target + ")"}
 }
 
 // selfChange asks before a command deletes, moves or rewrites Steelgate's own files or the Claude
-// Code settings that switch it on (rm ~/.local/bin/steelgate, sed -i on ~/.claude/settings.json).
+// Code settings that switch it on (rm ~/.local/bin/steelgate, sed -i on ~/.claude/settings.json,
+// cp x ~/.claude/, curl -o ~/.local/bin/steelgate).
 func selfChange(c shell.Command) Verdict {
 	program := strings.TrimSuffix(strings.ToLower(filepath.Base(c.Program)), ".exe")
-	var targets []string
-	switch program {
-	case "rm", "rmdir", "unlink", "shred", "mv", "chmod", "chown", "chflags", "truncate", "tee", "ln", "rd", "del", "erase", "move",
-		"remove-item", "ri", "move-item", "mi", "rename-item", "ren", "rni", "set-content", "sc", "add-content", "ac", "clear-content", "clc", "out-file":
-		targets = nonFlags(c.Args)
-	case "cp", "copy", "copy-item", "cpi", "install", "rsync", "ditto":
-		if f := nonFlags(c.Args); len(f) > 0 {
-			targets = f[len(f)-1:] // the destination
+	args := c.Args
+	var targets, wholes []string     // files written; folders deleted, moved or unpacked into as a whole
+	value := func(names ...string) { // the value of an option: -o FILE, -oFILE, --output=FILE
+		for i, a := range args {
+			for _, n := range names {
+				switch {
+				case a == n && i+1 < len(args):
+					targets = append(targets, args[i+1])
+				case strings.HasPrefix(a, n+"="):
+					targets = append(targets, a[len(n)+1:])
+				case len(n) == 2 && n[1] != '-' && strings.HasPrefix(a, n) && len(a) > 2 && !strings.HasPrefix(a, "--"):
+					targets = append(targets, a[2:])
+				case len(n) == 2 && n[1] != '-' && i+1 < len(args) && regexp.MustCompile(`^-[A-Za-z]+$`).MatchString(a) && strings.HasSuffix(a, n[1:]):
+					targets = append(targets, args[i+1]) // -fsSLo FILE: the last letter of a group takes the value
+				}
+			}
 		}
-	case "sed", "gsed", "perl", "ruby":
-		for _, a := range c.Args {
-			if a == "--in-place" || strings.HasPrefix(a, "--in-place=") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")) {
-				targets = nonFlags(c.Args)
+	}
+	switch program {
+	case "rm", "rmdir", "unlink", "shred", "chmod", "chown", "chflags", "truncate", "tee", "rd", "del", "erase",
+		"remove-item", "ri", "rename-item", "ren", "rni", "set-content", "sc", "add-content", "ac", "clear-content", "clc",
+		"out-file", "new-item", "ni":
+		targets = nonFlags(args)
+		wholes = targets
+	case "mv", "move", "move-item", "mi", "cp", "copy", "copy-item", "cpi", "install", "rsync", "ditto", "ln":
+		files := nonFlags(args)
+		if program == "mv" || program == "move" || program == "move-item" || program == "mi" || program == "ln" {
+			targets = append(targets, files...) // moving the settings away switches Steelgate off too
+			wholes = files
+		} else if len(files) > 0 {
+			targets = append(targets, files[len(files)-1])
+		}
+		value("-Destination", "-destination", "-t", "--target-directory")
+		if len(files) > 1 { // into a folder: the folder and the name each file gets there
+			dest := files[len(files)-1]
+			for _, f := range files[:len(files)-1] {
+				targets = append(targets, strings.TrimRight(dest, `/\`)+"/"+filepath.Base(strings.ReplaceAll(f, `\`, "/")))
+			}
+		}
+	case "sed", "gsed":
+		for _, a := range args {
+			if a == "--in-place" || strings.HasPrefix(a, "--in-place=") || regexp.MustCompile(`^-[nrEsuz]*i`).MatchString(a) {
+				targets = scriptFiles(args, set("-e --expression -f --file"), true)
 				break
+			}
+		}
+	case "perl", "ruby":
+		for _, a := range args {
+			if regexp.MustCompile(`^-[0-9lnpaswF]*i`).MatchString(a) {
+				targets = scriptFiles(args, set("-e -E -M -I -m -r"), false)
+				break
+			}
+		}
+	case "curl":
+		value("-o", "--output", "--output-dir")
+	case "wget":
+		value("-O", "--output-document", "-P", "--directory-prefix")
+	case "tar", "bsdtar", "unzip":
+		value("-C", "--directory", "-d")
+		wholes = targets // unpacking into ~/.claude can replace its settings
+	case "dd":
+		for _, a := range args {
+			if strings.HasPrefix(a, "of=") {
+				targets = append(targets, a[3:])
 			}
 		}
 	}
 	for _, t := range targets {
-		if steelgateFiles.MatchString(cleanTarget(strings.ReplaceAll(t, `\`, "/"))) {
+		if isSteelgateFile(t, false) {
+			return selfVerdict(t)
+		}
+	}
+	for _, t := range wholes {
+		if isSteelgateFile(t, true) {
 			return selfVerdict(t)
 		}
 	}

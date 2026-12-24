@@ -103,7 +103,7 @@ func bashView(command string) (r bashReading, ok bool) {
 				case rd.Op == syntax.WordHdoc && rd.Word != nil:
 					input = append(input, wordText(rd.Word))
 				case (rd.Op == syntax.RdrOut || rd.Op == syntax.AppOut || rd.Op == syntax.ClbOut || rd.Op == syntax.RdrAll || rd.Op == syntax.AppAll || rd.Op == syntax.RdrInOut) &&
-					rd.Word != nil && steelgateFiles.MatchString(cleanTarget(wordText(rd.Word))):
+					rd.Word != nil && isSteelgateFile(wordText(rd.Word), false):
 					r.selfWrites = append(r.selfWrites, wordText(rd.Word))
 				case rd.Op == syntax.RdrIn && rd.Word != nil && strings.Contains(wordText(rd.Word), generated):
 					generatedInput = true
@@ -417,7 +417,7 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 	}
 	for _, in := range r.compoundInput {
 		if v := inspect(in, cwd, depth+1); v.Decision != "" {
-			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "input to a { } or ( ) block may be run by a shell inside it: " + v.Reason})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "input to a { } or ( ) block may be run by a shell inside it: " + v.Reason, FollowsMode: v.FollowsMode})
 		}
 	}
 	for _, cmd := range r.cmds {
@@ -431,7 +431,7 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 		}
 		c := shell.Unwrap(plainRuntime(cmd.argv), isTool)
 		c.Program = programName(c.Program)
-		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c))
+		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c), selfProtect(c))
 		verdicts = append(verdicts, nestedCommand(c.Program, c.Args, cwd, depth)...)
 		for _, body := range cmd.input {
 			switch {
@@ -441,7 +441,7 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 				verdicts = append(verdicts, checkSQL(body, command), sqlShellEscape(body))
 			default:
 				if v := inspectAs(body, cwd, depth+1, false); v.Decision != "" { // text, not necessarily bash
-					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line fed to " + c.Program + " would be dangerous if a shell runs it: " + v.Reason})
+					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line fed to " + c.Program + " would be dangerous if a shell runs it: " + v.Reason, FollowsMode: v.FollowsMode})
 				}
 			}
 		}

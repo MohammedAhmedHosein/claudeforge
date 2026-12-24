@@ -37,6 +37,18 @@ The guard reads the permission mode chosen in Claude Code with every tool call.
 
 So a prompt injection cannot use auto mode to remove the guard, and a command the guard could not read does not run silently.
 
+**How the self-protection checks run.**
+- Every spelling the guard can read counts, after quotes, escapes and line continuations are removed.
+- They run beside the other checks, so another ask found first in the same command cannot hide them.
+- File paths are compared without regard to letter case, after cleaning `//`, `./` and `..`.
+- A glob from the home folder (`~/.steel*`) counts when it can match.
+
+**Their limits.**
+- Steelgate files reached through a link, or through a relative path after `cd`.
+- Changes made by an interpreter (`python -c`, `node -e`).
+- A program name known only when the command runs (`$(which steelgate) uninstall`).
+- Custom locations set with `CLAUDE_CONFIG_DIR` or `STEELGATE_HOME`.
+
 The consequence: in auto or bypass mode, a risky but not catastrophic command, such as a production deploy, runs without Steelgate asking. Choose manual mode for work where you want those prompts.
 
 ## Out of scope

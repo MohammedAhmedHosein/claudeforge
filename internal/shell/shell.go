@@ -118,7 +118,9 @@ func Segments(command string) []Segment {
 	command = fdDup.ReplaceAllString(command, " ")
 	tokens, err := Lex(SeparateLines(command), ";|&()")
 	if err != nil {
-		tokens = strings.Fields(regexp.MustCompile(`([;|&()]+)`).ReplaceAllString(command, " $1 "))
+		// Quotes this lexer cannot pair up (comments, $'...' escapes): every line counts as its own
+		// command, so a quote it misreads cannot fold a later line into an earlier one's arguments.
+		tokens = strings.Fields(regexp.MustCompile(`([;|&()]+)`).ReplaceAllString(strings.ReplaceAll(command, "\n", " ; "), " $1 "))
 	}
 	var out []Segment
 	var argv []string
@@ -142,7 +144,7 @@ type Heredoc struct {
 	Body  string
 }
 
-var heredocStart = regexp.MustCompile(`<<-?\s*(['"]?)(\w+)(['"]?)`)
+var heredocStart = regexp.MustCompile(`<<-?\s*\\?(['"]?)(\w+)(['"]?)`) // <<EOF, <<'EOF', <<"EOF", <<\EOF
 
 // SplitHeredocs removes heredoc bodies from command and returns them separately. It does not
 // decide who reads a body; callers check the words of the introducing line. As in the shell, a
@@ -158,8 +160,8 @@ func SplitHeredocs(command string) (string, []Heredoc) {
 		next, outside := scanQuotes(line, open)
 		open = next
 		for _, m := range heredocStart.FindAllStringSubmatchIndex(line, -1) {
-			if !outside[m[0]] || line[m[2]:m[3]] != line[m[6]:m[7]] {
-				continue
+			if !outside[m[0]] || line[m[2]:m[3]] != line[m[6]:m[7]] || (m[0] > 0 && line[m[0]-1] == '<') {
+				continue // quoted, mismatched quotes, or a <<< here-string
 			}
 			tag := line[m[4]:m[5]]
 			var body []string
@@ -184,15 +186,17 @@ func SplitHeredocs(command string) (string, []Heredoc) {
 	return strings.Join(out, "\n"), docs
 }
 
-// quoteFrame is one shell context: the quote open in it and how many parentheses it has open.
-// `$(` starts a new context, also inside double quotes, as in the shell.
+// quoteFrame is one shell context: the quote or expansion open in it and how many brackets it has
+// open. `$(` starts a new context, also inside double quotes, as in the shell. In arithmetic
+// (`$((`, `((`, `$[`) and parameter expansion (`${`), `<<` is a shift or text, never a heredoc.
 type quoteFrame struct {
-	quote byte // 0, '\'' or '"'
+	quote byte // 0; '\'' or '"'; 'A' for $'...'; 'M' arithmetic; 'B' $[...]; 'P' ${...}
 	depth int
 }
 
 // scanQuotes walks one line starting from the contexts open at its start and returns the contexts
-// at its end and, for each byte, whether it lies outside quotes.
+// at its end and, for each byte, whether it is plain shell text: outside quotes, expansions and
+// comments, where a `<<` really starts a heredoc.
 func scanQuotes(line string, open []quoteFrame) ([]quoteFrame, []bool) {
 	st := append([]quoteFrame{}, open...)
 	if len(st) == 0 {
@@ -200,18 +204,60 @@ func scanQuotes(line string, open []quoteFrame) ([]quoteFrame, []bool) {
 	}
 	outside := make([]bool, len(line))
 	escaped := false
+	wordStart := func(i int) bool { return i == 0 || strings.ContainsRune(" \t;&|(", rune(line[i-1])) }
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 		top := &st[len(st)-1]
+		next := byte(0)
+		if i+1 < len(line) {
+			next = line[i+1]
+		}
 		outside[i] = top.quote == 0 && !escaped
 		switch {
 		case escaped:
 			escaped = false
 		case c == '\\' && top.quote != '\'':
 			escaped = true
-		case top.quote != '\'' && c == '$' && i+1 < len(line) && line[i+1] == '(':
+		case top.quote == 'M' || top.quote == 'B' || top.quote == 'P':
+			openCh, closeCh := map[byte][2]byte{'M': {'(', ')'}, 'B': {'[', ']'}, 'P': {'{', '}'}}[top.quote][0], map[byte][2]byte{'M': {'(', ')'}, 'B': {'[', ']'}, 'P': {'{', '}'}}[top.quote][1]
+			switch {
+			case c == openCh:
+				top.depth++
+			case c == closeCh && top.depth > 0:
+				top.depth--
+			case c == closeCh && top.quote != 'M':
+				st = st[:len(st)-1]
+			case c == closeCh && next == ')': // the end of (( ... ))
+				st = st[:len(st)-1]
+				i++
+			}
+		case top.quote == 'A':
+			if c == '\'' {
+				top.quote = 0
+			}
+		case top.quote != '\'' && c == '$' && next == '(' && i+2 < len(line) && line[i+2] == '(':
+			st = append(st, quoteFrame{quote: 'M'})
+			i += 2
+		case top.quote != '\'' && c == '$' && next == '(':
 			st = append(st, quoteFrame{})
 			i++
+		case top.quote != '\'' && c == '$' && next == '{':
+			st = append(st, quoteFrame{quote: 'P'})
+			i++
+		case top.quote != '\'' && c == '$' && next == '[':
+			st = append(st, quoteFrame{quote: 'B'})
+			i++
+		case top.quote == 0 && c == '$' && next == '\'':
+			top.quote = 'A'
+			i++
+		case top.quote == 0 && c == '(' && next == '(' && wordStart(i):
+			st = append(st, quoteFrame{quote: 'M'})
+			i++
+		case top.quote == 0 && c == '#' && wordStart(i):
+			for k := i; k < len(line); k++ { // a comment: nothing after it on this line counts
+				outside[k] = false
+			}
+			return st, outside
 		case top.quote == 0 && c == '(':
 			top.depth++
 		case top.quote == 0 && c == ')':
@@ -222,7 +268,7 @@ func scanQuotes(line string, open []quoteFrame) ([]quoteFrame, []bool) {
 			}
 		case top.quote == 0 && (c == '\'' || c == '"'):
 			top.quote = c
-		case top.quote != 0 && c == top.quote:
+		case (top.quote == '\'' || top.quote == '"') && c == top.quote:
 			top.quote = 0
 		}
 	}

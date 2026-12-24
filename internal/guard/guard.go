@@ -70,8 +70,14 @@ func Command(command, cwd string) Verdict { return inspect(command, cwd, 0) }
 // PowerShell checks a command for the PowerShell tool. Backslashes are path separators there, not
 // escapes, so paths are normalised to forward slashes before the shared checks run.
 func PowerShell(command, cwd string) Verdict {
+	if powershellLocation.MatchString(command) {
+		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+	}
 	return inspect(strings.ReplaceAll(command, `\`, "/"), cwd, 0)
 }
+
+// powershellLocation is PowerShell setting one of Steelgate's location variables (either name).
+var powershellLocation = regexp.MustCompile(`(?i)(\$env:|SetEnvironmentVariable\(\s*['"])(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)\b`)
 
 func inspect(command, cwd string, depth int) Verdict {
 	if depth > 4 {
@@ -107,6 +113,12 @@ func inspect(command, cwd string, depth int) Verdict {
 			verdicts = append(verdicts, inspect(doc.Body, cwd, depth+1))
 		case readBy(sqlClients):
 			verdicts = append(verdicts, checkSQL(doc.Body, command))
+		default:
+			// Usually text for a file or a program, but if this was not really a heredoc the shell
+			// runs these lines: anything dangerous in them is the user's call (fail closed).
+			if v := inspect(doc.Body, cwd, depth+1); v.Decision != "" {
+				verdicts = append(verdicts, Verdict{"ask", "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
+			}
 		}
 	}
 	previous := ""
@@ -117,6 +129,15 @@ func inspect(command, cwd string, depth int) Verdict {
 		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
+		// A quoted word spanning lines: if the shell reads its quotes differently from this parser
+		// (comments, $'...' escapes, odd heredoc forms), its lines run as commands. Fail closed.
+		for _, a := range seg.Argv {
+			if strings.Contains(a, "\n") {
+				if v := inspect(a, cwd, depth+1); v.Decision != "" {
+					verdicts = append(verdicts, Verdict{"ask", "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
+				}
+			}
+		}
 		if steelgate(c.Program) && len(c.Args) > 0 && (c.Args[0] == "catalog" || c.Args[0] == "run") && fedByXargs(seg.Argv) {
 			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
 		}
@@ -260,7 +281,14 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
 		return Verdict{"ask", "it affects the whole computer"}
 	}
-	if program == "export" || program == "declare" || program == "typeset" || program == "setx" {
+	if program == "" { // only assignments: with `set -a` (or a later export) they reach the commands that follow
+		for _, a := range c.Assignments {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
+				return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+			}
+		}
+	}
+	if program == "export" || program == "declare" || program == "typeset" || program == "setx" || program == "local" || program == "readonly" {
 		for _, a := range args {
 			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
 				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
@@ -268,8 +296,12 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		}
 	}
 	if program == "claude" && len(args) >= 3 && args[0] == "plugin" && (args[1] == "uninstall" || args[1] == "remove" || args[1] == "disable" ||
-		(args[1] == "marketplace" && args[2] == "remove")) && strings.HasPrefix(args[len(args)-1], "steelgate") {
-		return Verdict{"ask", "it switches Steelgate off (its guard and checks stop until it is installed again)"}
+		(args[1] == "marketplace" && (args[2] == "remove" || args[2] == "rm"))) {
+		for _, a := range args[2:] {
+			if !strings.HasPrefix(a, "-") && (strings.HasPrefix(a, "steelgate") || strings.HasPrefix(a, "claudeforge")) {
+				return Verdict{"ask", "it switches Steelgate off (its guard and checks stop until it is installed again)"}
+			}
+		}
 	}
 	if steelgate(name) {
 		if len(args) > 0 && args[0] == "run" {
@@ -294,6 +326,11 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 				}
 				return inspect(inner[0], cwd, depth+1)
 			default:
+				// Windows runs .cmd and .bat programs through cmd, which may split & | < > ^ % inside
+				// arguments.
+				if goos == "windows" && strings.ContainsAny(strings.Join(inner, " "), "&|<>^%\"") {
+					return Verdict{"ask", "cmd may read this command's arguments differently from how they can be checked"}
+				}
 				return inspect(shellJoin(inner), cwd, depth+1)
 			}
 		}

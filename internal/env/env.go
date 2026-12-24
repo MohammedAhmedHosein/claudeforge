@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -85,8 +86,14 @@ func home(getenv Getenv) string {
 			return dir
 		}
 	}
-	dir, _ := os.UserHomeDir()
-	return dir
+	if dir, _ := os.UserHomeDir(); dir != "" {
+		return dir
+	}
+	// With HOME unset, ask the system rather than fall back to a folder relative to the project.
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		return u.HomeDir
+	}
+	return os.TempDir()
 }
 
 // OptionalTools are looked up on PATH; none of them is required.

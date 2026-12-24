@@ -563,6 +563,7 @@ func checkRm(args []string) Verdict {
 		return Verdict{}
 	}
 	for _, t := range targets {
+		t = cleanTarget(t)
 		if wholeTop.MatchString(t) {
 			return Verdict{"deny", "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
 		}
@@ -900,4 +901,20 @@ func shellJoin(args []string) string {
 		}
 	}
 	return strings.Join(quoted, " ")
+}
+
+// cleanTarget folds the spellings of a path that name the same folder (//*, /./*, ~//*, /.) so the
+// checks see the folder rm would reach. A leading ~ or $HOME stays as it is.
+func cleanTarget(t string) string {
+	for {
+		before := t
+		t = strings.ReplaceAll(t, "//", "/")
+		t = strings.ReplaceAll(t, "/./", "/")
+		if strings.HasSuffix(t, "/.") {
+			t = strings.TrimSuffix(t, ".")
+		}
+		if t == before {
+			return t
+		}
+	}
 }

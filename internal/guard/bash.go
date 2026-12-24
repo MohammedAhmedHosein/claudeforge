@@ -373,7 +373,8 @@ func operands(args []string, values map[string]bool) []string {
 		case a == "--":
 			return append(out, args[i+1:]...)
 		case strings.HasPrefix(a, "-") && len(a) > 1:
-			if values[a] {
+			// -u root, and -iu root or -eo pipefail: a group of letters whose last one takes a value
+			if values[a] || (len(a) > 2 && a[1] != '-' && values["-"+a[len(a)-1:]]) {
 				i++
 			}
 		default:
@@ -526,7 +527,15 @@ func nestedCommand(program string, args []string, cwd string, depth int) []Verdi
 		// option this code does not know may take a value, so the first reading can stop too early).
 		out := powerShellArgs(args, cwd)
 		for i, a := range args {
-			if (strings.HasPrefix(a, "-") || strings.HasPrefix(a, "/")) && psParam(strings.ToLower(strings.TrimLeft(a, "-/")), "command", 1) && i+1 < len(args) {
+			if !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "/") {
+				continue
+			}
+			name := strings.ToLower(strings.TrimLeft(a, "-/"))
+			if psParam(name, "encodedcommand", 1) || name == "ec" {
+				out = append(out, Verdict{"ask", "it runs an encoded PowerShell command that cannot be checked"})
+				break
+			}
+			if (psParam(name, "command", 1) || psParam(name, "commandwithargs", 8) || name == "cwa") && i+1 < len(args) {
 				out = append(out, powerShell(strings.Join(args[i+1:], " "), cwd))
 				break
 			}

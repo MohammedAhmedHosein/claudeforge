@@ -302,12 +302,12 @@ var (
 		"arch pkexec unshare systemd-run unbuffer ssh-agent sandbox-exec runuser taskset flock chroot script") // zsh: nocorrect, repeat N, - (exec)
 	// operandBefore: wrappers that take one operand before the command, and what it looks like
 	operandBefore = map[string]*regexp.Regexp{"flock": regexp.MustCompile(`.`), "chroot": regexp.MustCompile(`.`),
-		"script": regexp.MustCompile(`.`), "taskset": regexp.MustCompile(`^(0[xX][0-9a-fA-F]+|[0-9,-]+)$`)}
+		"script": regexp.MustCompile(`.`), "taskset": regexp.MustCompile(`^((0[xX])?[0-9a-fA-F]+|[0-9,-]+)$`)}
 	runners       = set("npx bunx pnpx")
-	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
+	wrapperValues = map[string]map[string]bool{"sudo": set("-u -g -h -p -C -D -R -T -U"), "doas": set("-u -C"), "env": set("-u -C -P -S"), "nice": set("-n"), "ionice": set("-c -n -p"),
 		"timeout": set("-s -k --signal --kill-after"), "exec": set("-a"),
-		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G"), "unshare": set("--map-user --map-group"),
-		"systemd-run": set("-u -p -E -M --unit --property --setenv --machine --working-directory --on-calendar --description --slice --uid --gid --nice"),
+		"sandbox-exec": set("-n -p -f -D"), "runuser": set("-u -g -G --user --group --supp-group"), "unshare": set("--map-user --map-group --propagation --setgroups -S -G --setuid --setgid -R --root -w --wd"),
+		"systemd-run": set("-u -p -E -M -H --host --unit --property --setenv --machine --working-directory --on-calendar --description --slice --uid --gid --nice"),
 		"taskset":     set("-c --cpu-list"), "flock": set("-w -E --wait --timeout --conflict-exit-code"), "chroot": set("--userspec --groups"),
 		"pkexec": set("--user"), "arch": set("-arch"), "ssh-agent": set("-a -t -E -P -O"), "gtimeout": set("-s -k"), "stdbuf": set("-i -o -e"), "xargs": set("-I -n -P -L -d -E -s")}
 	toolRunners  = map[string]string{"bundle": "exec", "uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "conda": "run", "mamba": "run", "micromamba": "run"}

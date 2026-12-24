@@ -358,10 +358,16 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 			c.Wrappers = append(c.Wrappers, argv)
 			values := wrapperValues[head]
 			argv = argv[1:]
+			listGiven := false // taskset -c LIST or -p: the CPUs are an option's value, not an operand
 			for len(argv) > 0 && (strings.HasPrefix(argv[0], "-") || regexp.MustCompile(`^\d+[smhd]?$`).MatchString(argv[0])) {
 				flag := argv[0]
 				argv = argv[1:]
-				if values[flag] && len(argv) > 0 {
+				group := len(flag) > 2 && flag[0] == '-' && flag[1] != '-'
+				if head == "taskset" && (flag == "--cpu-list" || flag == "--pid" || (group || len(flag) == 2) && strings.ContainsAny(flag[1:], "cp")) {
+					listGiven = true
+				}
+				// -u root, and -iu root or -ac 0-3: a group of letters whose last one takes a value
+				if (values[flag] || (group && values["-"+flag[len(flag)-1:]])) && len(argv) > 0 {
 					argv = argv[1:]
 				}
 				if flag == "--" {
@@ -369,7 +375,7 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 				}
 			}
 			// flock FILE, chroot DIR, script FILE (macOS), taskset MASK: an operand before the command
-			if skip, ok := operandBefore[head]; ok && len(argv) > 1 && skip.MatchString(argv[0]) {
+			if skip, ok := operandBefore[head]; ok && !listGiven && len(argv) > 1 && skip.MatchString(argv[0]) {
 				argv = argv[1:]
 			}
 		case (head == "pnpm" || head == "yarn" || head == "npm" || head == "bun") && len(argv) > 1 && (argv[1] == "exec" || argv[1] == "dlx" || argv[1] == "x"):

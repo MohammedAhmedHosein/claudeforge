@@ -11,6 +11,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -903,18 +904,11 @@ func shellJoin(args []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// cleanTarget folds the spellings of a path that name the same folder (//*, /./*, ~//*, /.) so the
+// cleanTarget folds the spellings of a path that name the same folder (//*, /./*, ~//*, /., /tmp/../*) so the
 // checks see the folder rm would reach. A leading ~ or $HOME stays as it is.
 func cleanTarget(t string) string {
-	for {
-		before := t
-		t = strings.ReplaceAll(t, "//", "/")
-		t = strings.ReplaceAll(t, "/./", "/")
-		if strings.HasSuffix(t, "/.") {
-			t = strings.TrimSuffix(t, ".")
-		}
-		if t == before {
-			return t
-		}
+	if t == "" {
+		return t
 	}
+	return path.Clean(t) // ~ and $HOME are ordinary first elements to path.Clean, so they stay
 }

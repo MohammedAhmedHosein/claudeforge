@@ -22,17 +22,23 @@ func TestSeventhReviewFollowUp(t *testing.T) {
 		"systemd-run -H host mkfs.ext4 /dev/sdz",
 		"unshare --propagation private mkfs.ext4 /dev/sdz",
 		"runuser --user root mkfs.ext4 /dev/sdz",
+		"taskset -c 0 dd if=/dev/zero of=/dev/sdz",
+		"taskset -ac 0-3 rm -rf ~",
+		"taskset --cpu-list 0 dd if=/dev/zero of=/dev/sdz",
+		"echo 'mkfs.ext4 /dev/sdz' | bash +o posix",
+		"echo 'mkfs.ext4 /dev/sdz' | bash +eo pipefail",
+		"echo 'mkfs.ext4 /dev/sdz' | bash -e +o posix",
 	} {
 		if got := Command(command, "/tmp/project"); got.Decision == "" {
 			t.Errorf("%q passed: it must ask or be blocked", command)
 		}
 	}
-	for _, command := range []string{"rm -rf //*", "rm -rf ~//*", "rm -rf /./*", "rm -rf //", "rm -rf /."} {
+	for _, command := range []string{"rm -rf //*", "rm -rf ~//*", "rm -rf /./*", "rm -rf //", "rm -rf /.", "rm -rf /tmp/../*", "rm -rf ~/x/../*"} {
 		if got := Command(command, "/tmp/project"); got.Decision != "deny" {
 			t.Errorf("%q: %q, want deny", command, got.Decision)
 		}
 	}
-	for _, command := range []string{"rm -rf ./build", "rm -rf build//out", "ssh -tp 22 host uptime"} {
+	for _, command := range []string{"rm -rf ./build", "rm -rf build//out", "rm -rf ./x/../build", "ssh -tp 22 host uptime", "taskset -c 0 make", "taskset ff make", "bash +o posix script.sh"} {
 		if got := Command(command, "/tmp/project"); got.Decision == "deny" {
 			t.Errorf("%q must not be blocked: %s", command, got.Reason)
 		}

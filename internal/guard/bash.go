@@ -372,9 +372,10 @@ func operands(args []string, values map[string]bool) []string {
 		switch {
 		case a == "--":
 			return append(out, args[i+1:]...)
-		case strings.HasPrefix(a, "-") && len(a) > 1:
-			// -u root, and -iu root or -eo pipefail: a group of letters whose last one takes a value
-			if values[a] || (len(a) > 2 && a[1] != '-' && values["-"+a[len(a)-1:]]) {
+		case (strings.HasPrefix(a, "-") || (values["+o"] && strings.HasPrefix(a, "+"))) && len(a) > 1:
+			// -u root, and -iu root, -eo pipefail or +eo posix: a group of letters whose last one
+			// takes a value
+			if values[a] || (len(a) > 2 && a[1] != '-' && values[a[:1]+a[len(a)-1:]]) {
 				i++
 			}
 		default:

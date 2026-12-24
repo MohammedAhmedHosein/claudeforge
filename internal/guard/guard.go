@@ -910,5 +910,17 @@ func cleanTarget(t string) string {
 	if t == "" {
 		return t
 	}
-	return path.Clean(t) // ~ and $HOME are ordinary first elements to path.Clean, so they stay
+	// path.Clean would let .. cancel ~ out (~/../me/* would become me/*). Home stands in as a real
+	// folder under /Users, so going above it reaches /Users, which the checks protect.
+	const home = "/Users/~home"
+	for _, prefix := range []string{"${HOME}", "$HOME", "~"} {
+		if t == prefix || strings.HasPrefix(t, prefix+"/") {
+			c := path.Clean(home + t[len(prefix):])
+			if c == home || strings.HasPrefix(c, home+"/") {
+				return prefix + c[len(home):]
+			}
+			return c
+		}
+	}
+	return path.Clean(t)
 }

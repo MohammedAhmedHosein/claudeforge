@@ -375,7 +375,7 @@ func operands(args []string, values map[string]bool) []string {
 		case (strings.HasPrefix(a, "-") || (values["+o"] && strings.HasPrefix(a, "+"))) && len(a) > 1:
 			// -u root, and -iu root, -eo pipefail or +eo posix: a group of letters whose last one
 			// takes a value
-			if values[a] || (len(a) > 2 && a[1] != '-' && values[a[:1]+a[len(a)-1:]]) {
+			if values[a] || (len(a) > 2 && shell.GroupTakesNext(a, values)) {
 				i++
 			}
 		default:

@@ -338,6 +338,22 @@ type Command struct {
 	Wrappers [][]string
 }
 
+// GroupTakesNext reports whether a group of short options (-iu, -eo, +eo) takes the next word as a
+// value. As getopt reads it, the first letter that takes a value swallows the rest of the word, so
+// only a group whose first such letter is its last takes the next word: -iu root, but not -uroot.
+func GroupTakesNext(group string, values map[string]bool) bool {
+	if len(group) < 2 || group[1] == '-' {
+		return false
+	}
+	sign := group[:1]
+	for j := 1; j < len(group); j++ {
+		if values[sign+group[j:j+1]] {
+			return j == len(group)-1
+		}
+	}
+	return false
+}
+
 // Unwrap drops VAR=value, wrappers (sudo, env, timeout ...) and runners (npx, uv run, railway run ...).
 // isTool, when set, says that `pnpm X` / `yarn X` / `bun X` runs the tool X.
 func Unwrap(argv []string, isTool func(string) bool) Command {
@@ -363,11 +379,12 @@ func Unwrap(argv []string, isTool func(string) bool) Command {
 				flag := argv[0]
 				argv = argv[1:]
 				group := len(flag) > 2 && flag[0] == '-' && flag[1] != '-'
-				if head == "taskset" && (flag == "--cpu-list" || flag == "--pid" || (group || len(flag) == 2) && strings.ContainsAny(flag[1:], "cp")) {
+				if head == "taskset" && (flag == "--cpu-list" || flag == "--pid" || strings.HasPrefix(flag, "--cpu-list=") || strings.HasPrefix(flag, "--pid=") ||
+					(group || len(flag) == 2) && strings.ContainsAny(flag[1:], "cp")) {
 					listGiven = true
 				}
-				// -u root, and -iu root or -ac 0-3: a group of letters whose last one takes a value
-				if (values[flag] || (group && values["-"+flag[len(flag)-1:]])) && len(argv) > 0 {
+				// -u root, and -iu root or -ac 0-3; not -uroot, whose value is attached
+				if (values[flag] || (group && GroupTakesNext(flag, values))) && len(argv) > 0 {
 					argv = argv[1:]
 				}
 				if flag == "--" {

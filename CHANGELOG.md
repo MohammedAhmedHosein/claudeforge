@@ -7,11 +7,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 - `steelgate shell install`: Steelgate in your terminal.
   - **Logo and status:** each new terminal opens with the STEELGATE logo and one line of live status (guard, reviewed skills, sessions this week, the project's last gate).
-  - **Prompt segment:** a small segment on the right of the prompt (🔒, then ✓, ✗ or ● for the last gate). It leaves a right prompt you set yourself alone.
+  - **Prompt segment:** a small segment in the prompt, on the right in zsh and at the start in bash (🔒, then ✓, ✗ or ● for the last gate). It leaves a right prompt you set yourself alone.
   - **Tab completion** for every command and sub-command.
   - **Oh My Zsh:** a real `steelgate` plugin and a `steelgate` theme. `--theme` switches to the theme, and uninstall puts your old `ZSH_THEME` line back.
   - **Plain zsh and bash:** a marked block in your start-up file. On macOS, bash uses the file login shells read.
-  - **Safe for your setup:** it makes a backup first. `steelgate shell uninstall` gives back the files byte for byte. The integration works when `steelgate` is not on PATH yet, with `set -u`, and with your own prompt commands. It turns on no shell option and starts no program at each prompt. `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.
+  - **Safe for your setup:** it makes a backup first. `steelgate shell uninstall` gives back the files byte for byte. The integration works when `steelgate` is not on PATH yet, with `set -u`, and with your own prompt commands. It turns on no shell option, and at each prompt only `steelgate` itself runs, starting no other program. `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.
 
 ### Improved
 - The status line no longer starts `git` in folders outside a repository. It finds the project from its build file, as `gate run` does.

@@ -31,7 +31,7 @@ func fakeSteelgate(t *testing.T) string {
 }
 
 // runShell runs script in a fresh interactive shell without the user's start-up files.
-func runShellScript(t *testing.T, shell, script string) (string, bool) {
+func runShellScript(t *testing.T, shell, script string, pathFirst ...string) (string, bool) {
 	t.Helper()
 	bin, err := exec.LookPath(shell)
 	if err != nil {
@@ -42,7 +42,11 @@ func runShellScript(t *testing.T, shell, script string) (string, bool) {
 		args = []string{"-f", "-i", "-c", script}
 	}
 	cmd := exec.Command(bin, args...)
-	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "TERM=dumb"}
+	path := "/usr/bin:/bin"
+	if len(pathFirst) > 0 {
+		path = pathFirst[0] + ":" + path
+	}
+	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + path, "TERM=dumb"}
 	out, _ := cmd.CombinedOutput()
 	return string(out), true
 }
@@ -76,10 +80,20 @@ func TestShellInitKeepsTheUsersShellAsItWas(t *testing.T) {
 			t.Errorf("bash: set -u must work and $? must survive the prompt command:\n%s", out)
 		}
 	}
-	if out, ok := runShellScript(t, "bash", "PROMPT_COMMAND='echo mine'; eval '"+q+"'; echo \"pc=$PROMPT_COMMAND\""); ok {
-		if !strings.Contains(out, "pc=echo mine;_steelgate_prompt_command") {
-			t.Errorf("bash: Steelgate's prompt command runs after the user's own:\n%s", out)
+	// Steelgate's prompt command runs after the user's own, whatever shape theirs has.
+	for _, mine := range []string{`echo mine`, `history -a; history -c; history -r; `, `echo mine
+`, `true &`, `echo mine # sync`, `echo mine;`} {
+		m := strings.ReplaceAll(mine, "'", `'\''`)
+		out, ok := runShellScript(t, "bash", "PROMPT_COMMAND='"+m+"'; eval '"+q+"'; eval \"$PROMPT_COMMAND\"; echo \"seg=$STEELGATE_PROMPT\"")
+		if !ok {
+			break
 		}
+		if strings.Contains(out, "syntax error") || !strings.Contains(out, "seg=SEGMENT") || (strings.Contains(mine, "echo") && !strings.Contains(out, "mine")) {
+			t.Errorf("bash: PROMPT_COMMAND %q must still run, then Steelgate's:\n%s", mine, out)
+		}
+	}
+	if out, ok := runShellScript(t, "bash", "STEELGATE_NO_PROMPT=1; eval '"+q+"'; echo \"pc=${PROMPT_COMMAND-}\""); ok && strings.Contains(out, "_steelgate") {
+		t.Errorf("bash: with STEELGATE_NO_PROMPT=1 nothing runs at each prompt:\n%s", out)
 	}
 	if out, ok := runShellScript(t, "bash", "sgui() { echo mine; }; eval '"+q+"'; sgui"); ok && !strings.Contains(out, "mine") {
 		t.Errorf("bash: an alias must not hide the user's function:\n%s", out)
@@ -245,6 +259,7 @@ func TestBashStartFileOnMacOS(t *testing.T) {
 	for name, want := range map[string]struct{ files map[string]string }{
 		".bash_profile": {map[string]string{".bash_profile": "export A=1\n", ".bashrc": "x\n"}},
 		".bashrc":       {map[string]string{".bash_profile": "[ -f ~/.bashrc ] && . ~/.bashrc\n"}},
+		".bash_login":   {map[string]string{".bash_login": "# remember to load .bashrc one day\nalias b='vim ~/.bashrc'\n"}},
 		".profile":      {map[string]string{".profile": "export A=1\n"}},
 	} {
 		home := t.TempDir()
@@ -297,6 +312,54 @@ func TestShellPromptStartsNoProgram(t *testing.T) {
 	shellBanner(io2)
 	if _, err := os.Stat(store.Path(filepath.Join(other, ".steelgate"))); err == nil {
 		t.Error("the banner must not create the history database")
+	}
+}
+
+// After a rollback to a steelgate without the shell command, new terminals stay quiet.
+func TestShellLoaderIsQuietWithAnOlderSteelgate(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "steelgate"), []byte("#!/bin/sh\necho 'steelgate: unknown command' >&2\necho 'Usage: ...'\nexit 2\n"), 0o755)
+	for _, shell := range []string{"zsh", "bash"} {
+		out, ok := runShellScript(t, shell, loader(shell)+"echo end", dir)
+		out = strings.TrimSpace(strings.ReplaceAll(out, "bash: no job control in this shell\n", ""))
+		if ok && out != "end" {
+			t.Errorf("%s: an older steelgate must not print anything at start-up:\n%s", shell, out)
+		}
+	}
+}
+
+func TestExpandPathOnlyWholeNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"~/omz":                  "/h/omz",
+		"$HOME/omz":              "/h/omz",
+		"${HOME}/omz":            "/h/omz",
+		"$ZSH/custom":            "/h/.oh-my-zsh/custom",
+		"$ZSH_DOTFILES/custom":   "",
+		"$HOMEBREW_PREFIX/share": "",
+		"$XDG_CONFIG_HOME/omz":   "",
+		"relative/custom":        "",
+	} {
+		got, ok := expandPath(in, "/h", "/h/.oh-my-zsh")
+		if (want == "") == ok || got != want {
+			t.Errorf("%q: got %q (%v), want %q", in, got, ok, want)
+		}
+	}
+}
+
+func TestShellThemeIsLeftAloneWhenSetTwice(t *testing.T) {
+	home := t.TempDir()
+	writeOMZ(t, home)
+	original := "if [[ $TERM == linux ]]; then\n  ZSH_THEME=\"robbyrussell\"\nelse\n  ZSH_THEME=\"agnoster\"\nfi\nsource $ZSH/oh-my-zsh.sh\n"
+	rc := filepath.Join(home, ".zshrc")
+	os.WriteFile(rc, []byte(original), 0o644)
+	io, out := shellIO(home, "/bin/zsh", nil)
+	runShell(io, []string{"install", "--theme"})
+	if strings.Contains(readString(rc), `"steelgate"`) || !strings.Contains(out.String(), "more than once") {
+		t.Fatalf("two ZSH_THEME lines: leave the theme and say so:\n%s\n%s", readString(rc), out)
+	}
+	runShell(io, []string{"uninstall"})
+	if readString(rc) != original {
+		t.Fatalf("uninstall must restore the file:\n%q", readString(rc))
 	}
 }
 

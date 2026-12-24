@@ -253,12 +253,12 @@ Each new terminal window opens with the STEELGATE logo and one line of live stat
 - your sessions this week;
 - the project's last quality gate.
 
-The prompt also gets a small segment on the right: 🔒, then ✓, ✗ or ● for the last gate in this project. Tab completes every Steelgate command.
+The prompt also gets a small segment (on the right in zsh, at the start in bash): 🔒, then ✓, ✗ or ● for the last gate in this project. Tab completes every Steelgate command.
 
 It is built to leave your shell as it was:
 - It does nothing in scripts and non-interactive shells.
 - It works when `steelgate` is not on your PATH yet, and with `set -u`.
-- It turns on no shell option, and starts no program at each prompt.
+- It turns on no shell option. At each prompt only `steelgate` itself runs, reading local files; it starts no other program.
 - A right prompt you set yourself is kept.
 - A backup is made first, and `steelgate shell uninstall` gives your files back byte for byte.
 - `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.

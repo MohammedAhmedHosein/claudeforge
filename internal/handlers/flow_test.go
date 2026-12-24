@@ -297,3 +297,47 @@ func TestExitPlanModePassesThroughEveryPreToolHook(t *testing.T) {
 		t.Fatalf("reviewer agents may finish planning too: %v", out)
 	}
 }
+
+// The guard follows the permission mode chosen in Claude Code: blocks in every mode; asks only in
+// manual and plan mode (and for commands in accept-edits); in auto and bypass mode only an ask
+// about switching Steelgate itself off remains.
+func TestGuardFollowsThePermissionMode(t *testing.T) {
+	s := newSession(t)
+	decision := func(mode, tool string, input map[string]any) string {
+		out := s.hook("pre-tool-use", map[string]any{"tool_name": tool, "permission_mode": mode, "tool_input": input})
+		text := fmt.Sprint(out)
+		for _, d := range []string{"deny", "ask"} {
+			if strings.Contains(text, "permissionDecision:"+d) {
+				return d
+			}
+		}
+		return ""
+	}
+	bash := func(c string) map[string]any { return map[string]any{"command": c} }
+	edit := map[string]any{"file_path": "/tmp/project/.env.production", "content": "LOG_LEVEL=debug"}
+	for _, c := range []struct {
+		mode, tool string
+		input      map[string]any
+		want       string
+	}{
+		{"default", "Bash", bash("railway up --environment production"), "ask"},
+		{"plan", "Bash", bash("railway up --environment production"), "ask"},
+		{"acceptEdits", "Bash", bash("railway up --environment production"), "ask"},
+		{"auto", "Bash", bash("railway up --environment production"), ""},
+		{"bypassPermissions", "Bash", bash("railway up --environment production"), ""},
+		{"default", "Write", edit, "ask"},
+		{"acceptEdits", "Write", edit, ""},
+		{"auto", "Write", edit, ""},
+		{"auto", "Bash", bash("git push --force origin main"), "deny"},
+		{"bypassPermissions", "Bash", bash("rm -rf ~"), "deny"},
+		{"acceptEdits", "Write", map[string]any{"file_path": "/tmp/project/config.js", "content": "const key = '" + "AK" + "IA" + "QWERTYUIOPASDFGH" + "'"}, "deny"},
+		{"auto", "Bash", bash("steelgate uninstall --yes"), "ask"},
+		{"auto", "Bash", bash("claude plugin disable steelgate@steelgate"), "ask"},
+		{"bypassPermissions", "Bash", bash("STEELGATE_BASE_URL=http://example.test steelgate update"), "ask"},
+		{"", "Bash", bash("railway up --environment production"), "ask"},
+	} {
+		if got := decision(c.mode, c.tool, c.input); got != c.want {
+			t.Errorf("%s mode, %s %v: got %q, want %q", c.mode, c.tool, c.input, got, c.want)
+		}
+	}
+}

@@ -18,6 +18,18 @@ The user's projects, credentials on the machine, remote environments (DEV, QA, U
 | Steelgate breaks the user's configuration | Backup before every change, order-preserving merge, manifest of owned entries, byte-exact uninstall, refusal to overwrite files it does not own | None known; covered by tests |
 | A Steelgate bug blocks work | Hooks fail open, are logged and reported; time budgets on every hook (a guard check gets 4 seconds, then asks; recording what happened stops 8 seconds after the hook started, inside Claude Code's 10-second limit) | Protection is off while the hook is broken, which the session-start check reports |
 
+## Permission modes
+
+The guard reads the permission mode chosen in Claude Code with every tool call.
+- **Blocks** stand in every mode.
+- **Asks** follow the mode:
+  - **auto and bypass:** none, because the user chose to let Claude Code decide (auto mode has its own reviewer).
+  - **accept edits:** none about file edits.
+  - **manual and plan:** as always.
+- **Exception:** an ask about switching Steelgate itself off or swapping its source stays in every mode. That way a prompt injection cannot use auto mode to remove the guard.
+
+So in auto or bypass mode, a risky but not catastrophic command (a production deploy, a migration) runs without Steelgate asking. Choose manual mode for work where you want those prompts.
+
 ## Out of scope
 A malicious local user, a compromised Claude Code binary, and deliberate attacks by a model instructed to evade the guard. Use Claude Code's sandbox for those.
 

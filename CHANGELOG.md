@@ -13,7 +13,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   - **Plain zsh and bash:** a marked block in your start-up file. On macOS, bash uses the file login shells read.
   - **Safe for your setup:** it makes a backup first. `steelgate shell uninstall` gives back the files byte for byte. The integration works when `steelgate` is not on PATH yet, with `set -u`, and with your own prompt commands. It turns on no shell option, and at each prompt only `steelgate` itself runs, starting no other program. `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.
 
+### Changed
+- **The guard follows the permission mode you pick in Claude Code (Shift+Tab).** Blocks, the short never-list such as deleting your home folder or force-pushing `main`, stand in every mode. Asks follow the mode:
+  - **auto and bypass:** Steelgate no longer asks; Claude Code's mode decides.
+  - **accept edits:** it no longer asks about file edits (commands are still asked about).
+  - **manual and plan:** it asks as before.
+  - **Always asks:** switching Steelgate itself off, or taking it from another source, still asks in every mode, so an agent cannot turn off its own guard without you.
+
+### Fixed
+- The guided setup (`steelgate setup`) still showed the old CLAUDEFORGE logo in 0.3.0. It now draws the STEELGATE wordmark from the same place as every other screen, and a test keeps it that way.
+
 ### Improved
+- The README leads with what Steelgate does and the guard's real answers, and covers the permission modes and the terminal feature. Its screenshots are rebuilt from the current code by `scripts/screenshots.sh`.
 - The status line no longer starts `git` in folders outside a repository. It finds the project from its build file, as `gate run` does.
 
 ## [0.3.0] - 2026-12-24

@@ -310,6 +310,17 @@ func ProjectRoot(start string) string {
 	if out, err := exec.Command("git", "-C", start, "rev-parse", "--show-toplevel").Output(); err == nil {
 		return filepath.FromSlash(strings.TrimSpace(string(out)))
 	}
+	return MarkerRoot(start)
+}
+
+// MarkerRoot is ProjectRoot for a folder outside a git repository, found without starting git: the
+// highest folder with a build file within six levels (not the home folder or the Desktop), else the
+// folder itself.
+func MarkerRoot(start string) string {
+	start, _ = filepath.Abs(start)
+	if info, err := os.Stat(start); err == nil && !info.IsDir() {
+		start = filepath.Dir(start)
+	}
 	home, _ := os.UserHomeDir()
 	found := ""
 	dir := start

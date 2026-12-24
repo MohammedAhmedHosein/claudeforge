@@ -18,6 +18,39 @@ The user's projects, credentials on the machine, remote environments (DEV, QA, U
 | Steelgate breaks the user's configuration | Backup before every change, order-preserving merge, manifest of owned entries, byte-exact uninstall, refusal to overwrite files it does not own | None known; covered by tests |
 | A Steelgate bug blocks work | Hooks fail open, are logged and reported; time budgets on every hook (a guard check gets 4 seconds, then asks; recording what happened stops 8 seconds after the hook started, inside Claude Code's 10-second limit) | Protection is off while the hook is broken, which the session-start check reports |
 
+## Permission modes
+
+The guard reads the permission mode chosen in Claude Code with every tool call.
+
+**Blocks stand in every mode.**
+
+**Asks that follow the mode.** Only asks about ordinary risk do this: deploys, production targets, migrations, destructive SQL, destructive Git, deleting folders in the home folder, and editing production settings files or private keys. The guard marks each one where it is made.
+- auto and bypass: no such asks;
+- accept edits: no such asks about file edits;
+- manual and plan: as always.
+
+**Asks that hold in every mode.**
+- **Switching Steelgate off or swapping its source:** `steelgate uninstall`, `claude plugin disable steelgate@steelgate`, `STEELGATE_*` location overrides, in every spelling the guard can read.
+- **Changing Steelgate's own files, or the Claude Code settings and plugins that switch it on:** for example `rm ~/.local/bin/steelgate`, `sed -i` on `~/.claude/settings.json`, a redirect into it, or a Write.
+- **Commands the guard could not check:** too long, too slow, nested too deeply, code held in text, lines it cannot read safely.
+- **Piping a download into a shell, and a credential on the command line.**
+
+So a prompt injection cannot use auto mode to remove the guard, and a command the guard could not read does not run silently.
+
+**How the self-protection checks run.**
+- Every spelling the guard can read counts, after quotes, escapes and line continuations are removed.
+- They run beside the other checks, so another ask found first in the same command cannot hide them.
+- File paths are compared without regard to letter case, after cleaning `//`, `./` and `..`.
+- A glob from the home folder (`~/.steel*`) counts when it can match.
+
+**Their limits.**
+- Steelgate files reached through a link, or through a relative path after `cd`.
+- Changes made by an interpreter (`python -c`, `node -e`).
+- A program name known only when the command runs (`$(which steelgate) uninstall`).
+- Custom locations set with `CLAUDE_CONFIG_DIR` or `STEELGATE_HOME`.
+
+The consequence: in auto or bypass mode, a risky but not catastrophic command, such as a production deploy, runs without Steelgate asking. Choose manual mode for work where you want those prompts.
+
 ## Out of scope
 A malicious local user, a compromised Claude Code binary, and deliberate attacks by a model instructed to evade the guard. Use Claude Code's sandbox for those.
 

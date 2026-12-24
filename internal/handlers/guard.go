@@ -52,7 +52,27 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	case "deny":
 		return &hook.Result{Decision: "deny", Reason: "Blocked by the Steelgate guard: " + v.Reason + "."}, nil
 	case "ask":
+		if v.FollowsMode && !asksIn(ctx.In.PermissionMode, ctx.In.ToolName) {
+			return nil, nil // the mode chosen in Claude Code decides
+		}
 		return &hook.Result{Decision: "ask", Reason: "Steelgate safety check: " + v.Reason + ". Approve only if you want this now."}, nil
 	}
 	return nil, nil
+}
+
+// asksIn reports whether an ask about ordinary risk (a deploy, a migration, destructive SQL or Git)
+// is made in the permission mode chosen in Claude Code (Shift+Tab). Blocks, the short never-list,
+// stand in every mode, and so do asks the guard does not mark as following the mode: switching
+// Steelgate itself off, changing its files or Claude Code's settings, and commands it could not check.
+//   - auto and bypass: Steelgate does not ask about ordinary risk; Claude Code's mode decides;
+//   - accept edits: no such asks about file edits (commands are still asked about);
+//   - manual (default) and plan: asks as always.
+func asksIn(mode, tool string) bool {
+	switch mode {
+	case "auto", "bypassPermissions":
+		return false
+	case "acceptEdits":
+		return tool != "Write" && tool != "Edit" && tool != "NotebookEdit"
+	}
+	return true
 }

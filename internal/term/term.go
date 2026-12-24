@@ -136,6 +136,10 @@ func (p *Printer) Glyph(i Icon) string {
 var logoSteel = [3]string{"╔═╗┌┬┐┌─┐┌─┐┬  ", "╚═╗ │ ├┤ ├┤ │  ", "╚═╝ ┴ └─┘└─┘┴─┘"}
 var logoGate = [3]string{"┌─┐┌─┐┌┬┐┌─┐", "│ ┬├─┤ │ ├┤ ", "└─┘┴ ┴ ┴ └─┘"}
 
+// Wordmark is the STEELGATE logo, three lines of "Steel" (violet) and "gate" (cyan). Every screen
+// that shows the logo draws it from here, so a rename changes it everywhere.
+func Wordmark() (steel, gate [3]string) { return logoSteel, logoGate }
+
 // Logo prints the Steelgate wordmark with a version and a tagline beside it. Plain output gets
 // a single title line instead.
 func (p *Printer) Logo(version, tagline string) {

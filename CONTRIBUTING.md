@@ -8,6 +8,7 @@ Thanks for helping. Steelgate is a security-sensitive tool, so changes come with
 git clone https://github.com/MohammedAhmedHosein/steelgate && cd steelgate
 make build && ./bin/steelgate doctor
 ./scripts/check.sh     # gofmt, go vet and every test: must pass before each commit
+./scripts/screenshots.sh  # rebuild the README images from the current code (needs Chrome, Pillow, sqlite3)
 ```
 
 Go 1.24 or newer. `go test -tags integration ./internal/setup/` also runs the install round trip with the real `claude` CLI in a throwaway config folder.

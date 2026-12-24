@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -225,8 +226,9 @@ func (m Setup) View() string {
 	var b strings.Builder
 	side := []string{"", bold.Foreground(cyan).Render(m.info.Version), muted.Render("the engineering framework for Claude Code")}
 	b.WriteString("\n")
-	for i := range logoTop {
-		b.WriteString("  " + fg(violet).Render(logoTop[i]) + fg(cyan).Render(logoBottom[i]) + "   " + side[i] + "\n")
+	steel, gate := term.Wordmark()
+	for i := range steel {
+		b.WriteString("  " + fg(violet).Render(steel[i]) + fg(cyan).Render(gate[i]) + "   " + side[i] + "\n")
 	}
 	b.WriteString("\n")
 	switch m.state {
@@ -316,9 +318,6 @@ func progressLine(line string) string {
 	}
 	return faint.Render("   " + line)
 }
-
-var logoTop = [3]string{"╔═╗┬  ┌─┐┬ ┬┌┬┐┌─┐", "║  │  ├─┤│ │ ││├┤ ", "╚═╝┴─┘┴ ┴└─┘─┴┘└─┘"}
-var logoBottom = [3]string{"╔═╗┌─┐┬─┐┌─┐┌─┐", "╠╣ │ │├┬┘│ ┬├┤ ", "╚  └─┘┴└─└─┘└─┘"}
 
 // RunSetup shows the wizard and returns the final model.
 func RunSetup(info SetupInfo, run func(Choices, io.Writer) error) (Setup, error) {

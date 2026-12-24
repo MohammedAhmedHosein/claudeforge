@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"fmt"
+	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 	"io"
 	"strings"
 	"testing"
@@ -86,5 +87,20 @@ func TestCtrlCDuringInstallFinishesTheStepFirst(t *testing.T) {
 	model, cmd = model.Update(setupDone{})
 	if cmd == nil || !model.(Setup).Cancelled || !model.(Setup).Started() {
 		t.Fatal("after the step, a stopping setup quits as cancelled")
+	}
+}
+
+// The setup screen shows the STEELGATE wordmark, the same one as every other screen (0.3.0 shipped
+// with the old CLAUDEFORGE logo here because the wizard kept its own copy).
+func TestSetupShowsTheSteelgateWordmark(t *testing.T) {
+	view := NewSetup(SetupInfo{Version: "v0.3.1", Claude: "2.1.358"}, nil).View()
+	steel, gate := term.Wordmark()
+	for i := range steel {
+		if !strings.Contains(view, steel[i]) || !strings.Contains(view, gate[i]) {
+			t.Fatalf("line %d of the wordmark is missing from the setup screen:\n%s", i, view)
+		}
+	}
+	if strings.Contains(view, "┬  ┌─┐┬ ┬┌┬┐") {
+		t.Fatal("the setup screen still draws the old CLAUDEFORGE logo")
 	}
 }

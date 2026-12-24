@@ -131,15 +131,16 @@ func powerShell(command, cwd string) Verdict {
 	if psRunsText.MatchString(command) {
 		return Verdict{Decision: "ask", Reason: "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
 	}
+	var found []Verdict                                               // merged with the full check below, so a deny elsewhere in the command still wins
 	for _, m := range psRedirect.FindAllStringSubmatch(command, -1) { // > FILE, >> FILE, *> FILE
 		if isSteelgateFile(m[1], false) {
-			return selfVerdict(m[1])
+			found = append(found, selfVerdict(m[1]))
 		}
 	}
 	if locationName.MatchString(command) {
-		return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+		found = append(found, Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"})
 	}
-	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
+	return strictest(append(found, inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)))
 }
 
 // psRedirect finds the file a PowerShell redirect writes to.
@@ -286,6 +287,7 @@ func isTool(name string) bool {
 }
 
 func check(c shell.Command, cwd, command string, depth int) Verdict {
+	var found []Verdict                                                             // asks found on the way; only a deny ends the check early, so no ask hides another check
 	program, args := strings.TrimSuffix(strings.ToLower(c.Program), ".exe"), c.Args // also lower case when called directly
 	rest := strings.Join(args, " ")
 	if shell.Shells[program] {
@@ -293,32 +295,35 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			if regexp.MustCompile(`^-\w*c\w*$`).MatchString(a) {
 				for _, s := range args[i+1:] {
 					if !strings.HasPrefix(s, "-") {
-						return inspect(s, cwd, depth+1)
+						return strictest(append(found, inspect(s, cwd, depth+1)))
 					}
 				}
 			}
 		}
 	}
 	if program == "eval" {
-		return inspect(rest, cwd, depth+1)
+		return strictest(append(found, inspect(rest, cwd, depth+1)))
 	}
 	if inner := innerCommand(program, args); inner != "" {
 		if v := inspect(inner, cwd, depth+1); v.Decision != "" {
-			return v
+			if v.Decision == "deny" {
+				return v
+			}
+			found = append(found, v)
 		}
 		if program == "ssh" {
 			for _, a := range args[:min(3, len(args))] {
 				if shell.Production(a) {
-					return risk("it runs a command on a production server")
+					found = append(found, risk("it runs a command on a production server"))
 				}
 			}
 		}
 	}
 	switch strings.ToLower(program) {
 	case "rm", "remove-item", "ri", "del", "erase", "rd", "rmdir":
-		return checkRm(args)
+		return strictest(append(found, checkRm(args)))
 	case "git":
-		return checkGit(args, cwd)
+		return strictest(append(found, checkGit(args, cwd)))
 	case "find":
 		if regexp.MustCompile(`-delete\b|-exec(dir)? +(/bin/)?rm\b`).MatchString(rest) && len(args) > 0 && systemDirs.MatchString(args[0]) {
 			return Verdict{Decision: "deny", Reason: "it deletes files from a system or home folder"}
@@ -341,34 +346,43 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	switch program {
 	case "curl", "wget", "http", "scp", "rsync", "nc", "ftp":
 		if v := checkUpload(program, args, rest); v.Decision != "" {
-			return v
+			if v.Decision == "deny" {
+				return v
+			}
+			found = append(found, v)
 		}
 	}
 	if sqlClients[program] {
 		if v := checkSQL(rest+" "+sqlFiles(args, cwd), command); v.Decision != "" {
-			return v
+			if v.Decision == "deny" {
+				return v
+			}
+			found = append(found, v)
 		}
 	}
 	for _, a := range c.Assignments {
 		if tlsOff[a] {
-			return risk("it turns off TLS certificate checks")
+			found = append(found, risk("it turns off TLS certificate checks"))
 		}
 	}
 	if v := checkScripts(program, args, rest); v.Decision != "" {
-		return v
+		if v.Decision == "deny" {
+			return v
+		}
+		found = append(found, v)
 	}
 	if envProd.MatchString(rest) && !builders[program] && !contains(args, "build") && !readVerbs.MatchString(rest) {
-		return risk("it targets production")
+		found = append(found, risk("it targets production"))
 	}
 	if c.RemoteEnv == "prod" {
-		return risk("it runs with production settings")
+		found = append(found, risk("it runs with production settings"))
 	}
 	if (program == "python" || program == "python3") && regexp.MustCompile(`manage\.py (flush|reset_db|sqlflush)\b`).MatchString(rest) ||
 		(program == "rails" || program == "rake") && regexp.MustCompile(`\bdb:(drop|reset|schema:load)`).MatchString(rest) {
-		return risk("it erases database data")
+		found = append(found, risk("it erases database data"))
 	}
 	if program == "php" && len(args) > 0 && args[0] == "artisan" && regexp.MustCompile(`(^| )(migrate:(fresh|reset|refresh|rollback)|db:wipe|migrate\b.*--force)`).MatchString(rest) {
-		return risk("it erases or migrates a database")
+		found = append(found, risk("it erases or migrates a database"))
 	}
 	name := program
 	if a, ok := aliases[program]; ok {
@@ -376,12 +390,12 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if cloud[name] != "" {
 		if !dryRun.MatchString(rest) && cloudChange(name, args) {
-			return risk("it " + cloud[name])
+			found = append(found, risk("it "+cloud[name]))
 		}
-		return Verdict{}
+		return strictest(found)
 	}
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
-		return risk("it affects the whole computer")
+		found = append(found, risk("it affects the whole computer"))
 	}
 	if steelgate(name) {
 		if len(args) > 0 && args[0] == "run" {
@@ -393,30 +407,30 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			}
 			switch len(inner) {
 			case 0:
-				return Verdict{}
+				return strictest(found)
 			case 1:
 				// Windows runs one argument with cmd /C, which reads quotes, ^ and % its own way.
 				if goos == "windows" && strings.ContainsAny(inner[0], "'\"^%") {
-					return Verdict{Decision: "ask", Reason: "cmd reads this command's quotes and escapes differently from how it can be checked"}
+					return strictest(append(found, Verdict{Decision: "ask", Reason: "cmd reads this command's quotes and escapes differently from how it can be checked"}))
 				}
-				return inspect(inner[0], cwd, depth+1)
+				return strictest(append(found, inspect(inner[0], cwd, depth+1)))
 			default:
 				// Windows runs .cmd and .bat programs through cmd, which may split & | < > ^ % inside
 				// arguments.
 				if goos == "windows" && strings.ContainsAny(strings.Join(inner, " "), "&|<>^%\"") {
-					return Verdict{Decision: "ask", Reason: "cmd may read this command's arguments differently from how they can be checked"}
+					return strictest(append(found, Verdict{Decision: "ask", Reason: "cmd may read this command's arguments differently from how they can be checked"}))
 				}
-				return inspect(shellJoin(inner), cwd, depth+1)
+				return strictest(append(found, inspect(shellJoin(inner), cwd, depth+1)))
 			}
 		}
-		return Verdict{}
+		return strictest(found)
 	}
 	if dryRun.MatchString(rest) {
-		return Verdict{}
+		return strictest(found)
 	}
 	rule, ok := ask[name]
 	if !ok {
-		return Verdict{}
+		return strictest(found)
 	}
 	starts := []string{rest}
 	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
@@ -431,12 +445,12 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	for _, start := range starts {
 		if rule.pattern.MatchString(start) {
 			if local := localOK[name]; local != nil && c.RemoteEnv == "" && local(start) && !remoteDatabase(strings.Join(c.Assignments, " ")+" "+rest) {
-				return Verdict{}
+				return strictest(found)
 			}
-			return risk("it " + rule.reason)
+			return strictest(append(found, risk("it "+rule.reason)))
 		}
 	}
-	return Verdict{}
+	return strictest(found)
 }
 
 func checkScripts(program string, args []string, rest string) Verdict {
@@ -558,27 +572,34 @@ func checkRm(args []string) Verdict {
 	if !recursive {
 		return Verdict{}
 	}
+	var found []Verdict // every target is checked: a harmless first one must not hide ~ or /
 	for _, t := range targets {
-		t = cleanTarget(t)
-		if wholeTop.MatchString(t) {
-			return Verdict{Decision: "deny", Reason: "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+		found = append(found, rmTarget(t))
+	}
+	return strictest(found)
+}
+
+// rmTarget checks one target of a recursive delete.
+func rmTarget(t string) Verdict {
+	t = cleanTarget(t)
+	if wholeTop.MatchString(t) {
+		return Verdict{Decision: "deny", Reason: "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+	}
+	if rootGlob.MatchString(t) { // ~/*.log, ~/build-*: maybe meant, but it reaches folders in your home
+		return risk("it deletes everything a wildcard matches in your home folder (" + t + ")")
+	}
+	if systemDirs.MatchString(t) {
+		return Verdict{Decision: "deny", Reason: "it deletes a system or home folder (" + t + ")"}
+	}
+	if m := homeFolder.FindStringSubmatch(t); m != nil {
+		if personal[m[2]] {
+			return Verdict{Decision: "deny", Reason: "it deletes a whole folder in your home (" + t + ")"}
 		}
-		if rootGlob.MatchString(t) { // ~/*.log, ~/build-*: maybe meant, but it reaches folders in your home
-			return risk("it deletes everything a wildcard matches in your home folder (" + t + ")")
-		}
-		if systemDirs.MatchString(t) {
-			return Verdict{Decision: "deny", Reason: "it deletes a system or home folder (" + t + ")"}
-		}
-		if m := homeFolder.FindStringSubmatch(t); m != nil {
-			if personal[m[2]] {
-				return Verdict{Decision: "deny", Reason: "it deletes a whole folder in your home (" + t + ")"}
-			}
-			return risk("it deletes a whole folder in your home (" + t + ")")
-		}
-		clean := strings.TrimRight(t, "/")
-		if clean == "." || clean == ".." || clean == "*" || clean == "./*" || clean == "../*" || clean == ".git" || strings.HasSuffix(clean, "/.git") {
-			return risk("it deletes the whole project or its Git history (" + t + ")")
-		}
+		return risk("it deletes a whole folder in your home (" + t + ")")
+	}
+	clean := strings.TrimRight(t, "/")
+	if clean == "." || clean == ".." || clean == "*" || clean == "./*" || clean == "../*" || clean == ".git" || strings.HasSuffix(clean, "/.git") {
+		return risk("it deletes the whole project or its Git history (" + t + ")")
 	}
 	return Verdict{}
 }
@@ -598,11 +619,17 @@ func checkGit(args []string, cwd string) Verdict {
 			}
 		}
 	}
+	var tls Verdict
 	for _, c := range config {
 		if regexp.MustCompile(`(?i)sslverify=(false|0)`).MatchString(c) {
-			return risk("it turns off TLS certificate checks")
+			tls = risk("it turns off TLS certificate checks")
 		}
 	}
+	return strictest([]Verdict{gitAction(args, cwd), tls}) // the push itself is judged even with TLS off
+}
+
+// gitAction checks a git command after its global options.
+func gitAction(args []string, cwd string) Verdict {
 	if len(args) == 0 {
 		return Verdict{}
 	}
@@ -621,9 +648,20 @@ func checkGit(args []string, cwd string) Verdict {
 		if len(branches) == 0 || (len(branches) == 1 && branches[0] == "HEAD") {
 			branches = []string{currentBranch(cwd)}
 		}
+		forced := regexp.MustCompile(`(^| )(--force(-with-lease|-if-includes)?(=\S+)?|-\w*f\w*)( |$)`).MatchString(line)
+		deletes := regexp.MustCompile(`(^| )(--delete|-d|--mirror|--prune)( |$)`).MatchString(line)
+		for _, p := range plain[min(1, len(plain)):] {
+			forced = forced || strings.HasPrefix(p, "+")
+			deletes = deletes || strings.HasPrefix(p, ":")
+		}
 		for i, b := range branches {
 			if strings.Contains(b, shell.Runtime) || strings.Contains(b, "$") {
 				here := currentBranch(cwd)
+				if (forced || deletes) && !protected.MatchString(here) {
+					// "$(echo main)" may name any branch, main included: on a protected branch the
+					// command is judged as pushing it (and denied); elsewhere it asks in every mode
+					return Verdict{Decision: "ask", Reason: "it rewrites or deletes a branch that is only known when it runs"}
+				}
 				if here == "" {
 					return Verdict{Decision: "ask", Reason: "it pushes to a branch that is only known when it runs"}
 				}
@@ -636,12 +674,6 @@ func checkGit(args []string, cwd string) Verdict {
 				target = b
 				break
 			}
-		}
-		forced := regexp.MustCompile(`(^| )(--force(-with-lease|-if-includes)?(=\S+)?|-\w*f\w*)( |$)`).MatchString(line)
-		deletes := regexp.MustCompile(`(^| )(--delete|-d|--mirror|--prune)( |$)`).MatchString(line)
-		for _, p := range plain[min(1, len(plain)):] {
-			forced = forced || strings.HasPrefix(p, "+")
-			deletes = deletes || strings.HasPrefix(p, ":")
 		}
 		switch {
 		case target != "" && (forced || deletes):
@@ -1055,11 +1087,16 @@ func selfChange(c shell.Command) Verdict {
 		files := nonFlags(args)
 		if program == "mv" || program == "move" || program == "move-item" || program == "mi" || program == "ln" {
 			targets = append(targets, files...) // moving the settings away switches Steelgate off too
-			wholes = files
+			if len(files) > 1 {
+				wholes = files[:len(files)-1] // moving ~/.claude itself away; moving a file into it is judged by its name there
+			}
 		} else if len(files) > 0 {
 			targets = append(targets, files[len(files)-1])
 		}
-		value("-Destination", "-destination", "-t", "--target-directory")
+		value("-Destination", "-destination", "--target-directory")
+		if program != "rsync" && program != "ditto" { // rsync -t keeps modification times
+			value("-t")
+		}
 		if len(files) > 1 { // into a folder: the folder and the name each file gets there
 			dest := files[len(files)-1]
 			for _, f := range files[:len(files)-1] {
@@ -1085,8 +1122,14 @@ func selfChange(c shell.Command) Verdict {
 	case "wget":
 		value("-O", "--output-document", "-P", "--directory-prefix")
 	case "tar", "bsdtar", "unzip":
-		value("-C", "--directory", "-d")
-		wholes = targets // unpacking into ~/.claude can replace its settings
+		extracts := program == "unzip"
+		for _, a := range args {
+			extracts = extracts || a == "--extract" || a == "--get" || regexp.MustCompile(`^-?[A-Za-z]*x[A-Za-z]*$`).MatchString(a) && !strings.HasPrefix(a, "--")
+		}
+		if extracts { // unpacking into ~/.claude can replace its settings; a backup only reads it
+			value("-C", "--directory", "-d")
+			wholes = targets
+		}
 	case "dd":
 		for _, a := range args {
 			if strings.HasPrefix(a, "of=") {

@@ -467,3 +467,42 @@ func TestSelfProtectionHoldsInAutoMode(t *testing.T) {
 		t.Errorf("a project's own bin/steelgate is not Steelgate's program: got %q", got)
 	}
 }
+
+// The third security review: no ask found first may hide a block or a self-protection ask. The check
+// collects what it finds; only a block ends it early.
+func TestNoAskHidesABlockInAnyMode(t *testing.T) {
+	s := newSession(t)
+	decision := func(mode, tool, command string) string {
+		text := fmt.Sprint(s.hook("pre-tool-use", map[string]any{"tool_name": tool, "permission_mode": mode, "tool_input": map[string]any{"command": command}}))
+		for _, d := range []string{"deny", "ask"} {
+			if strings.Contains(text, "permissionDecision:"+d) {
+				return d
+			}
+		}
+		return ""
+	}
+	for command, want := range map[string]string{
+		"rm -rf ~/scratch ~":         "deny",
+		"rm -rf ./build . /":         "deny",
+		"rm -rf ~/*.log ~/Documents": "deny",
+		`NODE_TLS_REJECT_UNAUTHORIZED=0 steelgate run "rm -rf ~"`:                  "deny",
+		`steelgate run -- sh -c 'rm -rf ~' --env=prod`:                             "deny",
+		`NODE_TLS_REJECT_UNAUTHORIZED=0 steelgate run "steelgate uninstall --yes"`: "ask",
+		`git push --force origin "$(echo main)"`:                                   "ask",
+		`git -c http.sslVerify=false push --force origin "$(echo main)"`:           "ask",
+	} {
+		for _, mode := range []string{"auto", "bypassPermissions", "default"} {
+			if got := decision(mode, "Bash", command); got != want {
+				t.Errorf("%s mode, %q: got %q, want %q", mode, command, got, want)
+			}
+		}
+	}
+	if got := decision("auto", "PowerShell", `Remove-Item -Recurse -Force ~; '{}' > $HOME/.claude/settings.json`); got != "deny" {
+		t.Errorf("PowerShell: a settings redirect must not turn a block into an ask: got %q", got)
+	}
+	for _, command := range []string{"mv ./mytool ~/.local/bin/", `ln -s "$PWD/bin/x" ~/.local/bin/`, "tar -czf backup.tgz -C ~/.claude .", "rsync -t a.txt b.txt"} {
+		if got := decision("auto", "Bash", command); got != "" {
+			t.Errorf("auto mode, %q must not ask: got %q", command, got)
+		}
+	}
+}

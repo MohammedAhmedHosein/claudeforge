@@ -76,6 +76,9 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// UserHome is the user's home folder: $HOME, then %USERPROFILE%.
+func UserHome(getenv Getenv) string { return home(getenv) }
+
 func home(getenv Getenv) string {
 	for _, name := range []string{"HOME", "USERPROFILE"} {
 		if dir := getenv(name); dir != "" {

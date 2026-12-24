@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -116,7 +117,7 @@ func inspect(command, cwd string, depth int) Verdict {
 		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
 		verdicts = append(verdicts, check(c, cwd, command, depth))
-		if steelgate(c.Program) && len(c.Args) > 0 && c.Args[0] == "catalog" && fedByXargs(seg.Argv) {
+		if steelgate(c.Program) && len(c.Args) > 0 && (c.Args[0] == "catalog" || c.Args[0] == "run") && fedByXargs(seg.Argv) {
 			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
 		}
 		if seg.Op == "|" {
@@ -261,10 +262,14 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if program == "export" || program == "declare" || program == "typeset" || program == "setx" {
 		for _, a := range args {
-			if n := strings.ToUpper(a); strings.HasPrefix(n, "STEELGATE_HOME") || strings.HasPrefix(n, "STEELGATE_SKILLS_URL") || strings.HasPrefix(n, "CLAUDEFORGE_HOME") {
+			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
 				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
 			}
 		}
+	}
+	if program == "claude" && len(args) >= 3 && args[0] == "plugin" && (args[1] == "uninstall" || args[1] == "remove" || args[1] == "disable" ||
+		(args[1] == "marketplace" && args[2] == "remove")) && strings.HasPrefix(args[len(args)-1], "steelgate") {
+		return Verdict{"ask", "it switches Steelgate off (its guard and checks stop until it is installed again)"}
 	}
 	if steelgate(name) {
 		if len(args) > 0 && args[0] == "run" {
@@ -274,10 +279,19 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			if len(inner) > 0 && inner[0] == "--" {
 				inner = inner[1:]
 			}
+			for _, a := range c.Assignments {
+				if forgeLocation(a) {
+					return Verdict{"ask", "it moves Steelgate's settings, skill server or download source for the command it runs"}
+				}
+			}
 			switch len(inner) {
 			case 0:
 				return Verdict{}
 			case 1:
+				// Windows runs one argument with cmd /C, which reads quotes, ^ and % its own way.
+				if goos == "windows" && strings.ContainsAny(inner[0], "'\"^%") {
+					return Verdict{"ask", "cmd reads this command's quotes and escapes differently from how it can be checked"}
+				}
 				return inspect(inner[0], cwd, depth+1)
 			default:
 				return inspect(shellJoin(inner), cwd, depth+1)
@@ -748,7 +762,13 @@ func fedByXargs(argv []string) bool {
 
 // steelgate reports the Steelgate command under its current or its former name (claudeforge,
 // until 0.5.0): both run the same program.
-func steelgate(program string) bool { return program == "steelgate" || program == "claudeforge" }
+func steelgate(program string) bool {
+	program = strings.TrimSuffix(strings.TrimSuffix(program, ".previous"), ".exe") // the rollback copies run it too
+	return program == "steelgate" || program == "claudeforge"
+}
+
+// goos is the system commands run on; tests set it to check Windows rules.
+var goos = runtime.GOOS
 
 // shellJoin rebuilds a command line from parsed arguments, quoting the ones that need it.
 func shellJoin(args []string) string {

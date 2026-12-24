@@ -2,15 +2,19 @@ package setup
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/MohammedAhmedHosein/steelgate/internal/backup"
+	"github.com/MohammedAhmedHosein/steelgate/internal/env"
 	"github.com/MohammedAhmedHosein/steelgate/internal/term"
 )
 
@@ -37,14 +41,14 @@ func (o *Options) migrateData() error {
 	if err != nil || !info.IsDir() || !(regularFile(filepath.Join(o.FormerHome, "forge.db")) || regularFile(filepath.Join(o.FormerHome, "manifest.json"))) {
 		return nil
 	}
-	o.renamed = true
-	o.step(term.Sparkle, "Renamed", "ClaudeForge is now Steelgate: moving your install over")
 	if holdsData(o.NewHome) {
 		// Both folders hold data: Steelgate keeps using its own (as env.ForgeHome does), nothing moves.
 		o.step(term.Warn, "Data", "%s and %s both hold data: Steelgate uses %s and leaves %s as it is", term.Home(o.FormerHome), term.Home(o.NewHome), term.Home(o.NewHome), term.Home(o.FormerHome))
 		o.ForgeHome = o.NewHome
 		return nil
 	}
+	o.renamed = true
+	o.step(term.Sparkle, "Renamed", "ClaudeForge is now Steelgate: moving your install over")
 	saved, err := backup.Create(filepath.Join(o.FormerHome, "backups"), "before-rename", backup.Defaults(o.ClaudeDir, o.FormerHome))
 	if err != nil {
 		return fmt.Errorf("backup failed, nothing was changed: %v", err)
@@ -62,6 +66,7 @@ func (o *Options) migrateData() error {
 	}
 	o.step(term.Folder, "Moved", "%s to %s", term.Home(o.FormerHome), term.Home(o.NewHome))
 	o.ForgeHome = o.NewHome
+	o.bridgeOldLauncher() // at once: the old plugin's hooks still need a program if the install stops here
 	return nil
 }
 
@@ -133,37 +138,46 @@ func (o *Options) bridgeOldLauncher() {
 	os.Symlink(self, target)
 }
 
-// holdsData reports a folder with anything besides bin/, the helper the new plugin downloads.
+// holdsData reports a folder holding Steelgate or ClaudeForge data, as env.ForgeHome judges it.
 func holdsData(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if e.Name() != "bin" {
-			return true
-		}
-	}
-	return false
+	return regularFile(filepath.Join(dir, "forge.db")) || regularFile(filepath.Join(dir, "manifest.json"))
 }
 
-// formerPluginState reports whether Claude Code still has ClaudeForge's plugin and marketplace.
+// ignorable are files a system may drop into an otherwise empty folder.
+var ignorable = map[string]bool{"bin": true, ".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
+
+// formerPluginState reports whether Claude Code still has ClaudeForge's plugin and marketplace. Only
+// a marketplace named claudeforge that came from this project (its GitHub repository under either
+// name, or a local folder) counts: another project by that name is left alone.
 func (o *Options) formerPluginState() (plugin, marketplace bool) {
-	if out, err := o.claude("plugin", "list", "--json"); err == nil {
-		var list []PluginStatus
-		if lastJSON(out, &list) == nil {
-			for _, p := range list {
-				plugin = plugin || p.ID == FormerPluginID
-			}
-		}
+	out, err := o.claude("plugin", "marketplace", "list", "--json")
+	if err != nil {
+		return false, false
 	}
-	if out, err := o.claude("plugin", "marketplace", "list", "--json"); err == nil {
-		var list []struct {
-			Name string `json:"name"`
+	var list []struct {
+		Name   string `json:"name"`
+		Source string `json:"source"`
+		Repo   string `json:"repo"`
+		URL    string `json:"url"`
+	}
+	if lastJSON(out, &list) != nil {
+		return false, false
+	}
+	for _, m := range list {
+		if m.Name != FormerMarketplace {
+			continue
 		}
-		if lastJSON(out, &list) == nil {
-			for _, m := range list {
-				marketplace = marketplace || m.Name == FormerMarketplace
+		where := strings.ToLower(m.Repo + " " + m.URL)
+		marketplace = m.Source == "directory" || strings.Contains(where, "mohammedahmedhosein/claudeforge") || strings.Contains(where, "mohammedahmedhosein/steelgate")
+	}
+	if !marketplace {
+		return false, false
+	}
+	if out, err := o.claude("plugin", "list", "--json"); err == nil {
+		var plugins []PluginStatus
+		if lastJSON(out, &plugins) == nil {
+			for _, p := range plugins {
+				plugin = plugin || p.ID == FormerPluginID
 			}
 		}
 	}
@@ -183,8 +197,8 @@ func moveHome(from, to string) error {
 	}
 	if entries, err := os.ReadDir(to); err == nil {
 		for _, e := range entries {
-			if e.Name() != "bin" {
-				return fmt.Errorf("%s already holds Steelgate data", term.Home(to))
+			if !ignorable[e.Name()] {
+				return fmt.Errorf("%s already holds other files", term.Home(to))
 			}
 		}
 		helpers, _ := os.ReadDir(filepath.Join(to, "bin"))
@@ -265,10 +279,6 @@ func (o *Options) renameSelf() {
 // rewrite Steelgate's records. The old program is kept as claudeforge.previous. On Windows, where
 // the alias is a copy, a copy from an older Steelgate is refreshed.
 func (o *Options) aliasOldCommand() {
-	old, err := exec.LookPath("claudeforge")
-	if err != nil || !regularFile(old) {
-		return // none, or already a link
-	}
 	self, err := os.Executable()
 	if err != nil {
 		return
@@ -276,35 +286,77 @@ func (o *Options) aliasOldCommand() {
 	if real, err := filepath.EvalSymlinks(self); err == nil {
 		self = real
 	}
-	if samePath(old, self) {
-		return
-	}
-	out, _ := exec.Command(old, "--version").Output()
-	mine, _ := exec.Command(self, "--version").Output()
-	version := strings.TrimSpace(string(out))
-	stale := strings.HasPrefix(version, "claudeforge 0.") || (runtime.GOOS == "windows" && strings.HasPrefix(version, "steelgate ") && version != strings.TrimSpace(string(mine)))
-	if !stale {
-		return
-	}
-	if strings.HasPrefix(version, "claudeforge ") && !regularFile(old+".previous") {
-		if err := os.Rename(old, old+".previous"); err != nil {
-			o.step(term.Warn, "Command", "the old claudeforge at %s is still ClaudeForge 0.x: remove it or run `steelgate install` again (%v)", term.Home(old), err)
-			return
-		}
-	} else if err := os.Remove(old); err != nil {
-		o.step(term.Warn, "Command", "could not replace %s: %v", term.Home(old), err)
-		return
-	}
+	ext := ""
 	if runtime.GOOS == "windows" {
-		err = copyNew(self, old)
-	} else {
-		err = os.Symlink(self, old)
+		ext = ".exe"
 	}
-	if err != nil {
-		o.step(term.Warn, "Command", "could not make %s another name for steelgate: %v", term.Home(old), err)
-		return
+	// Only where Steelgate or ClaudeForge put their program: next to this one, ~/.local/bin, and the
+	// Windows installer's folder. A `claudeforge` elsewhere may be another tool by that name.
+	dirs := []string{filepath.Dir(self)}
+	if o.Home != "" {
+		dirs = append(dirs, filepath.Join(o.Home, ".local", "bin"))
 	}
-	o.step(term.Link, "Command", "%s now runs Steelgate (the old name works until 0.5.0)", term.Home(old))
+	if o.LocalAppData != "" {
+		dirs = append(dirs, filepath.Join(o.LocalAppData, "Programs", "claudeforge", "bin"))
+	}
+	mine := programVersion(self)
+	for _, dir := range dirs {
+		old := filepath.Join(dir, "claudeforge"+ext)
+		if !regularFile(old) || samePath(old, self) {
+			continue // none, a link, or this program
+		}
+		version := programVersion(old)
+		former := formerVersion.MatchString(version)
+		staleCopy := runtime.GOOS == "windows" && strings.HasPrefix(version, "steelgate ") && strings.HasPrefix(mine, "steelgate ") && !env.AtLeast(versionNumber(version), versionNumber(mine))
+		if !former && !staleCopy {
+			continue
+		}
+		if former {
+			if regularFile(old + ".previous") {
+				o.step(term.Warn, "Command", "%s is still ClaudeForge 0.x and a claudeforge.previous is already kept: remove one of them, then run `steelgate install` again", term.Home(old))
+				continue
+			}
+			err = os.Rename(old, old+".previous")
+			// `steelgate rollback` looks next to steelgate: keep the old program there too.
+			if err == nil && samePath(filepath.Dir(old), filepath.Dir(self)) && !regularFile(self+".previous") {
+				copyNew(old+".previous", self+".previous")
+			}
+		} else {
+			err = os.Remove(old) // an older copy of this same program
+		}
+		if err == nil {
+			if runtime.GOOS == "windows" {
+				err = copyNew(self, old)
+			} else {
+				err = os.Symlink(self, old)
+			}
+		}
+		if err != nil {
+			o.step(term.Warn, "Command", "could not make %s another name for steelgate: %v", term.Home(old), err)
+			continue
+		}
+		o.step(term.Link, "Command", "%s now runs Steelgate (the old name works until 0.5.0)", term.Home(old))
+	}
+}
+
+// formerVersion is exactly how ClaudeForge 0.x reports itself: "claudeforge 0.2.2 (20dbf4f, <date>)".
+var formerVersion = regexp.MustCompile(`^claudeforge 0\.\d+\.\d+ \(`)
+
+// programVersion runs `<path> --version` with a short time limit and returns its first line.
+func programVersion(path string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, path, "--version").Output()
+	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return first
+}
+
+func versionNumber(v string) string {
+	fields := strings.Fields(v)
+	if len(fields) < 2 {
+		return "0.0.0"
+	}
+	return fields[1]
 }
 
 // copyNew copies a program to a path that must not exist yet (no following links, no overwriting).

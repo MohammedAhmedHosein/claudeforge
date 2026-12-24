@@ -17,6 +17,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The prompt gate recognises more task verbs (prepare, analyse, organise, validate and others, plus model, release, schedule, support and similar words when they are used as a request), so such requests get skill suggestions too, while questions such as "which model are you running?" stay quiet. On the 15 prompts kept apart from tuning, the best suggestion is right 80% of the time and a right skill is suggested 93% of the time; this set guided the verb list, so it is no longer fully blind.
 
 ### Fixed
+- The guard no longer lets a `<<` inside quotes hide the rest of a command (it was read as the start of a heredoc); a heredoc inside `"$(...)"`, as in commit messages, is still recognised.
+- The guard asks before Steelgate is switched off (`steelgate uninstall`, `rollback --across-rename`, `claude plugin uninstall|disable steelgate@steelgate`) and before Steelgate is taken from another source (`STEELGATE_BASE_URL`, `_API_URL`, `_MARKETPLACE`, `_BIN`, also under the old names); `steelgate update` downloads only over https (or from this computer).
 - The guard now judges the command inside `steelgate run` (and the old `claudeforge run`); before, `run -- git push --force origin main` or `run 'rm -rf ~'` was not checked.
 - A `--` in a Steelgate command now ends its options for good, as documented; before, options after the next word were still read.
 - The guard compares program and wrapper names without regard to letter case (macOS and Windows run `GIT` or `SUDO` as `git` and `sudo`).

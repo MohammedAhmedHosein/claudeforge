@@ -145,20 +145,23 @@ type Heredoc struct {
 var heredocStart = regexp.MustCompile(`<<-?\s*(['"]?)(\w+)(['"]?)`)
 
 // SplitHeredocs removes heredoc bodies from command and returns them separately. It does not
-// decide who reads a body; callers check the words of the introducing line.
+// decide who reads a body; callers check the words of the introducing line. As in the shell, a
+// `<<` inside quotes starts nothing: such text stays in the command and is checked.
 func SplitHeredocs(command string) (string, []Heredoc) {
 	lines := strings.Split(command, "\n")
 	var out []string
 	var docs []Heredoc
+	var open []quoteFrame // the shell contexts open at the start of the line
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		out = append(out, line)
-		matches := heredocStart.FindAllStringSubmatch(line, -1)
-		for _, m := range matches {
-			if m[1] != m[3] {
+		next, outside := scanQuotes(line, open)
+		open = next
+		for _, m := range heredocStart.FindAllStringSubmatchIndex(line, -1) {
+			if !outside[m[0]] || line[m[2]:m[3]] != line[m[6]:m[7]] {
 				continue
 			}
-			tag := m[2]
+			tag := line[m[4]:m[5]]
 			var body []string
 			j := i + 1
 			for ; j < len(lines); j++ {
@@ -179,6 +182,51 @@ func SplitHeredocs(command string) (string, []Heredoc) {
 		}
 	}
 	return strings.Join(out, "\n"), docs
+}
+
+// quoteFrame is one shell context: the quote open in it and how many parentheses it has open.
+// `$(` starts a new context, also inside double quotes, as in the shell.
+type quoteFrame struct {
+	quote byte // 0, '\'' or '"'
+	depth int
+}
+
+// scanQuotes walks one line starting from the contexts open at its start and returns the contexts
+// at its end and, for each byte, whether it lies outside quotes.
+func scanQuotes(line string, open []quoteFrame) ([]quoteFrame, []bool) {
+	st := append([]quoteFrame{}, open...)
+	if len(st) == 0 {
+		st = []quoteFrame{{}}
+	}
+	outside := make([]bool, len(line))
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		top := &st[len(st)-1]
+		outside[i] = top.quote == 0 && !escaped
+		switch {
+		case escaped:
+			escaped = false
+		case c == '\\' && top.quote != '\'':
+			escaped = true
+		case top.quote != '\'' && c == '$' && i+1 < len(line) && line[i+1] == '(':
+			st = append(st, quoteFrame{})
+			i++
+		case top.quote == 0 && c == '(':
+			top.depth++
+		case top.quote == 0 && c == ')':
+			if top.depth > 0 {
+				top.depth--
+			} else if len(st) > 1 {
+				st = st[:len(st)-1]
+			}
+		case top.quote == 0 && (c == '\'' || c == '"'):
+			top.quote = c
+		case top.quote != 0 && c == top.quote:
+			top.quote = 0
+		}
+	}
+	return st, outside
 }
 
 var substitution = regexp.MustCompile("\\$\\(([^()]+)\\)|`([^`]+)`")

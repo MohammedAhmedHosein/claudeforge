@@ -29,7 +29,7 @@ func formerInstall(t *testing.T) (o Options, log string) {
 	script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\n" +
 		"case \"$*\" in\n" +
 		"  'plugin list --json') echo '[{\"id\": \"claudeforge@claudeforge\", \"enabled\": true}]' ;;\n" +
-		"  'plugin marketplace list --json') echo '[{\"name\": \"claudeforge\"}]' ;;\n" +
+		"  'plugin marketplace list --json') echo '[{\"name\": \"claudeforge\", \"source\": \"github\", \"repo\": \"'\"${MARKET_REPO:-MohammedAhmedHosein/claudeforge}\"'\"}]' ;;\n" +
 		"esac\n"
 	os.WriteFile(claude, []byte(script), 0o755)
 	o = Options{ClaudeDir: filepath.Join(dir, "claude-config"), ForgeHome: former, FormerHome: former, NewHome: filepath.Join(dir, ".steelgate"), Claude: claude, Out: &bytes.Buffer{}}
@@ -198,5 +198,46 @@ func TestOldPluginGoesEvenWithoutAFolderToMove(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(o.FormerHome, "forge.db")); err != nil {
 		t.Fatal("the data must stay where CLAUDEFORGE_HOME points")
+	}
+}
+
+// Another Claude Code project is also called ClaudeForge: its marketplace and plugin are not ours.
+func TestAnotherProjectsClaudeForgeIsLeftAlone(t *testing.T) {
+	o, log := formerInstall(t)
+	t.Setenv("MARKET_REPO", "someone-else/ClaudeForge")
+	if err := migrateAll(&o); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(log)
+	if strings.Contains(string(calls), "uninstall") || strings.Contains(string(calls), "marketplace remove") {
+		t.Fatalf("another project's plugin or marketplace was removed:\n%s", calls)
+	}
+}
+
+func TestAliasReplacesOnlyTheOldClaudeForge(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	os.MkdirAll(bin, 0o755)
+	old := filepath.Join(bin, "claudeforge")
+	os.WriteFile(old, []byte("#!/bin/sh\necho 'claudeforge 0.2.2 (20dbf4f, 2026-12-22T11:01:27Z)'\n"), 0o755)
+	o := Options{Home: home, Out: &bytes.Buffer{}}
+	o.aliasOldCommand()
+	if info, err := os.Lstat(old); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the old ClaudeForge must become another name for steelgate: %v", err)
+	}
+	if data, _ := os.ReadFile(old + ".previous"); !strings.Contains(string(data), "claudeforge 0.2.2") {
+		t.Fatal("the old program must be kept as claudeforge.previous")
+	}
+
+	other := t.TempDir()
+	os.MkdirAll(filepath.Join(other, ".local", "bin"), 0o755)
+	unrelated := filepath.Join(other, ".local", "bin", "claudeforge")
+	os.WriteFile(unrelated, []byte("#!/bin/sh\necho 'ClaudeForge 1.4 (CLAUDE.md generator)'\n"), 0o755)
+	(&Options{Home: other, Out: &bytes.Buffer{}}).aliasOldCommand()
+	if info, err := os.Lstat(unrelated); err != nil || !info.Mode().IsRegular() {
+		t.Fatal("a different program named claudeforge must be left alone")
 	}
 }

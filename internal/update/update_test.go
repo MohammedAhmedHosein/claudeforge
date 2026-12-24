@@ -129,3 +129,14 @@ func TestExtractFindsTheProgramInABridgeArchive(t *testing.T) {
 		t.Fatalf("extracted %q", data)
 	}
 }
+
+func TestDownloadsOnlyOverSecureConnections(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://github.com/x": true, "http://127.0.0.1:8080/x": true, "http://localhost/x": true,
+		"http://evil.example/x": false, "http://127.0.0.1.evil.example/x": false, "https://user@github.com/x": false, "ftp://x": false,
+	} {
+		if secureURL(raw) != ok {
+			t.Errorf("%s: secure=%v, want %v", raw, !ok, ok)
+		}
+	}
+}

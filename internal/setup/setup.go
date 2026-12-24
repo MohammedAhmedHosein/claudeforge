@@ -41,6 +41,7 @@ type Options struct {
 	// Steelgate keeps its data; Install moves the first to the second. Empty: no move.
 	FormerHome, NewHome string
 	HomeFixed           bool    // STEELGATE_HOME names the data folder, so it is used whatever it holds
+	Home, LocalAppData  string  // the user's home and %LOCALAPPDATA%: where an old claudeforge program may sit
 	renamed             bool    // something from ClaudeForge was moved or removed during this install
 	Source              string  // marketplace source: GitHub repo, URL or local path
 	ListingBudget       float64 // skillListingBudgetFraction to set; 0 leaves it alone
@@ -390,7 +391,7 @@ func Verify(o Options) []string {
 	if raw, _ := os.ReadFile(filepath.Join(o.ClaudeDir, "settings.json")); bytes.Contains(raw, []byte(`"`+FormerPluginID+`"`)) {
 		problems = append(problems, "the old "+FormerPluginID+" plugin is still in settings.json, so hooks may run twice: run `steelgate install`")
 	}
-	if o.FormerHome != "" && samePath(o.ForgeHome, o.FormerHome) && !samePath(o.FormerHome, o.NewHome) {
+	if info, err := os.Lstat(o.FormerHome); o.FormerHome != "" && err == nil && info.IsDir() && samePath(o.ForgeHome, o.FormerHome) && !samePath(o.FormerHome, o.NewHome) {
 		problems = append(problems, "your data is still in "+term.Home(o.FormerHome)+" (ClaudeForge's folder): run `steelgate install` to move it")
 	}
 	if _, err := exec.LookPath("steelgate"); err != nil {
@@ -475,7 +476,7 @@ func count(c *settings.Change) int {
 
 // Defaults fills directories from the environment.
 func Defaults(getenv env.Getenv) Options {
-	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv), HomeFixed: getenv("STEELGATE_HOME") != ""}
+	return Options{ClaudeDir: env.ClaudeDir(getenv), ForgeHome: env.ForgeHome(getenv), FormerHome: env.LegacyHome(getenv), NewHome: env.NewHome(getenv), HomeFixed: getenv("STEELGATE_HOME") != "", Home: env.UserHome(getenv), LocalAppData: getenv("LOCALAPPDATA")}
 }
 
 // RemovePlugin takes Steelgate's plugin and marketplace out of Claude Code, leaving settings alone.

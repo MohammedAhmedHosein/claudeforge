@@ -45,6 +45,15 @@ type Source struct {
 	Base string // <Base>/<tag>/<file>
 }
 
+// secureURL accepts https, and plain http only to this computer (local mirrors and tests), as the
+// installers do; URLs with credentials or an @ are refused.
+func secureURL(raw string) bool {
+	if strings.Contains(raw, "@") {
+		return false
+	}
+	return strings.HasPrefix(raw, "https://") || regexp.MustCompile(`^http://(127\.0\.0\.1|localhost)(:\d+)?(/|$)`).MatchString(raw)
+}
+
 // DefaultSource reads STEELGATE_API_URL and STEELGATE_BASE_URL, falling back to GitHub.
 func DefaultSource(getenv func(string) string) Source {
 	s := Source{API: "https://api.github.com/repos/" + Repo + "/releases/latest", Base: "https://github.com/" + Repo + "/releases/download"}
@@ -62,6 +71,9 @@ var tagPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[\w.]+)?$`)
 var client = &http.Client{Timeout: 2 * time.Minute}
 
 func get(ctx context.Context, url string, w io.Writer) error {
+	if !secureURL(url) {
+		return fmt.Errorf("refusing to download over an insecure connection: %s (https, or http to this computer only)", url)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err

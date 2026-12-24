@@ -134,6 +134,16 @@ func cloudChange(name string, args []string) bool {
 // at another settings folder or skill server, or arguments only known at run time. Flags are read the way Go's
 // flag package reads them: one or two dashes, anywhere, with or without =value.
 func steelgateAsk(args, assignments []string) string {
+	if len(args) > 0 && (args[0] == "uninstall" || (args[0] == "rollback" && strings.Contains(strings.Join(args, " "), "across-rename"))) {
+		return "switches Steelgate off (its guard and checks stop until it is installed again)"
+	}
+	if len(args) > 0 && (args[0] == "update" || args[0] == "install" || args[0] == "setup") {
+		for _, a := range assignments {
+			if forgeLocation(a) {
+				return "takes Steelgate itself from another source or folder"
+			}
+		}
+	}
 	if len(args) == 0 || args[0] != "catalog" {
 		return ""
 	}
@@ -183,9 +193,22 @@ func steelgateAsk(args, assignments []string) string {
 	return ""
 }
 
-// forgeLocation reports an assignment that moves Steelgate's settings or skill server. Names are
+// forgeLocation reports an assignment that moves Steelgate's settings, skill server, download source,
+// plugin source or program (under either name). Names are
 // compared without case because Windows treats environment names that way.
 func forgeLocation(assignment string) bool {
 	name, _, _ := strings.Cut(strings.ToUpper(assignment), "=")
-	return name == "STEELGATE_HOME" || name == "STEELGATE_SKILLS_URL" || name == "CLAUDEFORGE_HOME" || name == "HOME" || name == "USERPROFILE"
+	if name == "HOME" || name == "USERPROFILE" {
+		return true
+	}
+	for _, prefix := range []string{"STEELGATE_", "CLAUDEFORGE_"} {
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		switch strings.TrimPrefix(name, prefix) {
+		case "HOME", "SKILLS_URL", "BASE_URL", "API_URL", "MARKETPLACE", "BIN":
+			return true
+		}
+	}
+	return false
 }

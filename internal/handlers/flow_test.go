@@ -490,6 +490,9 @@ func TestNoAskHidesABlockInAnyMode(t *testing.T) {
 		`NODE_TLS_REJECT_UNAUTHORIZED=0 steelgate run "steelgate uninstall --yes"`: "ask",
 		`git push --force origin "$(echo main)"`:                                   "ask",
 		`git -c http.sslVerify=false push --force origin "$(echo main)"`:           "ask",
+		`git push --force origin "$(echo x)" main`:                                 "deny",
+		`STEELGATE_BASE_URL=http://evil.test bash -c 'steelgate update'`:           "ask",
+		`HOME=/tmp/evil sh -c 'steelgate update'`:                                  "ask",
 	} {
 		for _, mode := range []string{"auto", "bypassPermissions", "default"} {
 			if got := decision(mode, "Bash", command); got != want {
@@ -497,10 +500,14 @@ func TestNoAskHidesABlockInAnyMode(t *testing.T) {
 			}
 		}
 	}
+	if got := decision("auto", "PowerShell", "iex 'x'; Remove-Item -Recurse -Force ~"); got != "deny" {
+		t.Errorf("PowerShell: code held in text must not turn a block into an ask: got %q", got)
+	}
 	if got := decision("auto", "PowerShell", `Remove-Item -Recurse -Force ~; '{}' > $HOME/.claude/settings.json`); got != "deny" {
 		t.Errorf("PowerShell: a settings redirect must not turn a block into an ask: got %q", got)
 	}
-	for _, command := range []string{"mv ./mytool ~/.local/bin/", `ln -s "$PWD/bin/x" ~/.local/bin/`, "tar -czf backup.tgz -C ~/.claude .", "rsync -t a.txt b.txt"} {
+	for _, command := range []string{"mv ./mytool ~/.local/bin/", `ln -s "$PWD/bin/x" ~/.local/bin/`, "tar -czf backup.tgz -C ~/.claude .", "rsync -t a.txt b.txt",
+		"tar czf box -C ~/.claude .", "HOME=/tmp/home go test ./..."} {
 		if got := decision("auto", "Bash", command); got != "" {
 			t.Errorf("auto mode, %q must not ask: got %q", command, got)
 		}

@@ -128,10 +128,10 @@ func PowerShell(command, cwd string) Verdict {
 func powerShell(command, cwd string) Verdict {
 	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
 	command = strings.ReplaceAll(command, "`", "")          // ` escapes letters in names: i`ex, R`emove-Item
+	var found []Verdict                                     // merged with the full check below, so a deny elsewhere in the command still wins
 	if psRunsText.MatchString(command) {
-		return Verdict{Decision: "ask", Reason: "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
+		found = append(found, Verdict{Decision: "ask", Reason: "it runs PowerShell code held in text or another shell's command, which cannot be checked"})
 	}
-	var found []Verdict                                               // merged with the full check below, so a deny elsewhere in the command still wins
 	for _, m := range psRedirect.FindAllStringSubmatch(command, -1) { // > FILE, >> FILE, *> FILE
 		if isSteelgateFile(m[1], false) {
 			found = append(found, selfVerdict(m[1]))
@@ -654,19 +654,31 @@ func gitAction(args []string, cwd string) Verdict {
 			forced = forced || strings.HasPrefix(p, "+")
 			deletes = deletes || strings.HasPrefix(p, ":")
 		}
+		var unknown Verdict // a branch only known when it runs; decided after the branches that are written out
 		for i, b := range branches {
 			if strings.Contains(b, shell.Runtime) || strings.Contains(b, "$") {
 				here := currentBranch(cwd)
-				if (forced || deletes) && !protected.MatchString(here) {
+				switch {
+				case (forced || deletes) && !protected.MatchString(here):
 					// "$(echo main)" may name any branch, main included: on a protected branch the
 					// command is judged as pushing it (and denied); elsewhere it asks in every mode
-					return Verdict{Decision: "ask", Reason: "it rewrites or deletes a branch that is only known when it runs"}
+					unknown = Verdict{Decision: "ask", Reason: "it rewrites or deletes a branch that is only known when it runs"}
+					branches[i] = ""
+				case here == "":
+					unknown = Verdict{Decision: "ask", Reason: "it pushes to a branch that is only known when it runs"}
+					branches[i] = ""
+				default:
+					branches[i] = here
 				}
-				if here == "" {
-					return Verdict{Decision: "ask", Reason: "it pushes to a branch that is only known when it runs"}
-				}
-				branches[i] = here
 			}
+		}
+		if unknown.Decision != "" {
+			for _, b := range branches {
+				if protected.MatchString(b) && (forced || deletes) {
+					return Verdict{Decision: "deny", Reason: "it rewrites or deletes the protected branch `" + b + "`"}
+				}
+			}
+			return unknown
 		}
 		target := ""
 		for _, b := range branches {
@@ -907,6 +919,21 @@ func selfProtect(c shell.Command) Verdict {
 	if a, ok := aliases[program]; ok {
 		name = a
 	}
+	if program != "" && !steelgate(name) { // steelgate itself is judged precisely by steelgateAsk below
+		named := strings.ToLower(c.Program + " " + strings.Join(args, " "))
+		mentions := strings.Contains(named, "steelgate") || strings.Contains(named, "claudeforge")
+		for _, a := range c.Assignments {
+			upper := strings.ToUpper(a)
+			own := strings.HasPrefix(upper, "STEELGATE_") || strings.HasPrefix(upper, "CLAUDEFORGE_")
+			// STEELGATE_BASE_URL=... bash -c 'steelgate update': the variable reaches what the program
+			// runs. It counts in front of a shell or a command that names Steelgate; HOME= only in front
+			// of a command that names Steelgate (HOME=/tmp/x go test is ordinary).
+			runsOthers := shell.Shells[program] || program == "eval" || program == "source" || program == "." || program == "xargs" || program == "parallel"
+			if forgeLocation(a) && ((own && runsOthers) || mentions) {
+				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server or download source for the command it runs"}
+			}
+		}
+	}
 	switch {
 	case program == "": // only assignments: with `set -a` (or a later export) they reach the commands that follow
 		for _, a := range c.Assignments {
@@ -1123,8 +1150,10 @@ func selfChange(c shell.Command) Verdict {
 		value("-O", "--output-document", "-P", "--directory-prefix")
 	case "tar", "bsdtar", "unzip":
 		extracts := program == "unzip"
-		for _, a := range args {
-			extracts = extracts || a == "--extract" || a == "--get" || regexp.MustCompile(`^-?[A-Za-z]*x[A-Za-z]*$`).MatchString(a) && !strings.HasPrefix(a, "--")
+		letters := regexp.MustCompile(`^[A-Za-z]*x[A-Za-z]*$`)
+		for i, a := range args { // tar -xzf, tar xzf (only as its first argument), --extract
+			extracts = extracts || a == "--extract" || a == "--get" ||
+				(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && letters.MatchString(a[1:])) || (i == 0 && letters.MatchString(a))
 		}
 		if extracts { // unpacking into ~/.claude can replace its settings; a backup only reads it
 			value("-C", "--directory", "-d")

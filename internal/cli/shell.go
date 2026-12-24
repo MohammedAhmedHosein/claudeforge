@@ -186,11 +186,13 @@ func indent(s, by string) string {
 
 // subcommands are the second words tab completion offers.
 var subcommands = map[string][]string{
-	"catalog": {"search", "show", "update", "status", "online"},
-	"gate":    {"run", "detect", "report", "baseline", "attest"},
+	"backup":  {"create", "list", "restore"},
+	"bench":   {"compress", "startup"},
+	"catalog": {"status", "search", "show", "update", "apply", "rollback", "list", "findings", "online"},
+	"gate":    {"detect", "baseline", "run", "attest", "report"},
+	"history": {"status", "enable", "disable", "retention", "sessions", "show", "search", "export", "delete"},
+	"map":     {"find", "impact", "changed"},
 	"shell":   {"install", "uninstall", "status", "init", "banner", "prompt", "completion"},
-	"history": {"mode", "export", "delete", "status"},
-	"map":     {"impact"},
 }
 
 func completionScript(shell string) string {

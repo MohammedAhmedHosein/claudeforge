@@ -114,3 +114,21 @@ func TestShellRefusesOtherShells(t *testing.T) {
 		t.Fatal("fish is not supported and must not be edited")
 	}
 }
+
+// Tab completion offers only sub-commands that exist: each one must appear in its command's usage.
+func TestCompletionNamesRealSubcommands(t *testing.T) {
+	for name, subs := range subcommands {
+		c := commands[name]
+		if c == nil {
+			t.Errorf("completion names %q, which is not a command", name)
+			continue
+		}
+		var out bytes.Buffer
+		c.Run(IO{Stdout: &out, Stderr: &out, Getenv: func(string) string { return "" }}, []string{"--help"})
+		for _, sub := range subs {
+			if !strings.Contains(out.String()+" "+c.Summary, sub) {
+				t.Errorf("completion offers %s %s, which its usage does not mention", name, sub)
+			}
+		}
+	}
+}

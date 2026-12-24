@@ -239,6 +239,16 @@ Every number comes from a real run; how to reproduce each one is in [docs/benchm
 - 🔍 **Honest limits:** the guard stops everyday mistakes, not deliberate evasion; turn on Claude Code's sandbox for hard isolation ([threat model](docs/threat-model.md), [SECURITY.md](SECURITY.md)).
 - ⚖️ **No false promises:** Steelgate reports what was verified and what was not. It cannot make code bug-free.
 
+## 🖥️ Steelgate in your terminal
+
+```sh
+steelgate shell install           # zsh or bash; with Oh My Zsh it adds a steelgate plugin
+steelgate shell install --theme   # Oh My Zsh: also switch to the steelgate theme
+steelgate shell uninstall         # put your shell files back exactly as they were
+```
+
+Each new terminal window opens with the STEELGATE logo and one line of live status: whether the guard is on, how many reviewed skills are ready, your sessions this week and the project's last quality gate. The prompt gets a small segment on the right (🔒, then ✓, ✗ or ● for the last gate in this project), and Tab completes every Steelgate command. Nothing runs in scripts or non-interactive shells, a backup is made first, and `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off. The prompt segment reads only local files and starts no other program.
+
 ## ❓ FAQ
 
 <details><summary><b>Where is plan mode? Does every Claude Code feature still work?</b></summary>

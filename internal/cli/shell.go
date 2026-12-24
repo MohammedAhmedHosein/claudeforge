@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ const shellUsage = `usage: steelgate shell <command>
                            --theme also switches Oh My Zsh to the steelgate theme
   uninstall                remove everything install added
   status                   show what is installed
-  init zsh|bash [--theme]  print the integration, for: eval "$(steelgate shell init zsh)"
+  init zsh|bash           print the integration (the block install adds loads it)
   banner                   print the logo and a status line
   prompt [--zsh|--bash]    print the prompt segment
   completion zsh|bash      print tab completion
@@ -86,54 +87,75 @@ func has(args []string, flag string) bool {
 
 func shellInit(io IO, args []string) int {
 	if len(args) == 0 {
-		return Fail(io, "usage: steelgate shell init zsh|bash [--theme]")
+		return Fail(io, "usage: steelgate shell init zsh|bash")
 	}
-	theme := has(args, "--theme")
+	bin := selfPath()
 	switch args[0] {
 	case "zsh":
-		fmt.Fprint(io.Stdout, zshInit(theme))
+		fmt.Fprint(io.Stdout, zshInit(bin))
 	case "bash":
-		fmt.Fprint(io.Stdout, bashInit())
+		fmt.Fprint(io.Stdout, bashInit(bin))
 	default:
 		return Fail(io, "steelgate shell supports zsh and bash, not %s", printable(args[0], 20))
 	}
 	return ExitOK
 }
 
-// zshInit is sourced by every interactive zsh. It runs inside a function so that nothing in it can
-// end the user's .zshrc early, does nothing without a terminal or without steelgate, and shows the
-// logo once per terminal window (not in nested shells, scripts or IDE task runners).
-func zshInit(theme bool) string {
-	themeBlock := ""
-	if theme {
-		themeBlock = `
-  autoload -Uz vcs_info
-  zstyle ':vcs_info:git:*' formats '%F{245}on%f %F{42}%b%f'
-  add-zsh-hook precmd vcs_info
-  PROMPT='%F{141}╭─%f %B%F{141}steel%F{45}gate%f%b %F{75}%~%f ${vcs_info_msg_0_}
-%F{141}╰─%f%(?.%F{42}.%F{203})❯%f '`
+// selfPath is this program's own path. The integration calls Steelgate by it, so it keeps working
+// when the folder holding steelgate joins PATH later in the start-up files, or not at all.
+func selfPath() string {
+	if p, err := os.Executable(); err == nil {
+		return p
 	}
+	return "steelgate"
+}
+
+// shQuote single-quotes a word for sh, bash and zsh.
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// zshInit is evaluated by every interactive zsh. It runs inside a function, so nothing in it can end
+// the user's .zshrc early; it does nothing without a terminal; every variable it reads may be unset
+// (set -u); it changes no shell option; and it shows the logo once per terminal (not again in a
+// shell started inside it). Its precmd hook leaves $? alone, as zsh restores it after hooks.
+func zshInit(bin string) string {
 	return `# Steelgate for zsh: the logo in new terminals, a prompt segment and tab completion.
-# Loaded by: eval "$(steelgate shell init zsh)"   Turn parts off with STEELGATE_NO_BANNER=1 or STEELGATE_NO_PROMPT=1.
+# Loaded by the block that steelgate shell install adds. Turn parts off with STEELGATE_NO_BANNER=1 or STEELGATE_NO_PROMPT=1.
+typeset -g _steelgate_bin=` + shQuote(bin) + `
 _steelgate_init() {
   [[ -o interactive ]] || return 0
-  (( $+commands[steelgate] )) || return 0
-  if [[ -z $STEELGATE_NO_BANNER && -z $STEELGATE_BANNER_SHOWN && -t 1 && $TERM != dumb ]]; then
-    export STEELGATE_BANNER_SHOWN=1
-    steelgate shell banner 2>/dev/null
+  [[ -x $_steelgate_bin ]] || return 0
+  if [[ -z ${STEELGATE_NO_BANNER-} && ${STEELGATE_BANNER_SHOWN-} != ${TTY:-none} && -t 1 && ${TERM:-dumb} != dumb ]]; then
+    export STEELGATE_BANNER_SHOWN=${TTY:-none}
+    "$_steelgate_bin" shell banner 2>/dev/null
   fi
   autoload -Uz add-zsh-hook
-  _steelgate_precmd() { STEELGATE_PROMPT=$(steelgate shell prompt --zsh 2>/dev/null) }
+  typeset -g _steelgate_rprompt=
+  _steelgate_precmd() {
+    STEELGATE_PROMPT=$("$_steelgate_bin" shell prompt --zsh 2>/dev/null)
+    # the right prompt is Steelgate's only while it is empty or still what Steelgate put there, so a
+    # theme or .zshrc that sets RPROMPT keeps it
+    if [[ -z ${STEELGATE_NO_PROMPT-} && ( -z ${RPROMPT-} || ${RPROMPT-} == "$_steelgate_rprompt" ) ]]; then
+      RPROMPT=$STEELGATE_PROMPT
+      _steelgate_rprompt=$RPROMPT
+    fi
+    return 0
+  }
   add-zsh-hook precmd _steelgate_precmd
-  setopt prompt_subst
-  if [[ -z $STEELGATE_NO_PROMPT && -z $RPROMPT ]]; then
-    RPROMPT='${STEELGATE_PROMPT}'
-  fi` + themeBlock + `
 ` + indent(completionScript("zsh"), "  ") + `
-  (( $+functions[compdef] )) && compdef _steelgate steelgate
-  (( $+aliases[sgui] || $+commands[sgui] )) || alias sgui='steelgate ui'
-  (( $+aliases[sgdoc] || $+commands[sgdoc] )) || alias sgdoc='steelgate doctor'
-  (( $+aliases[sgrun] || $+commands[sgrun] )) || alias sgrun='steelgate run --'
+  if (( $+functions[compdef] )); then
+    compdef _steelgate steelgate
+  else
+    # compinit has not run yet (a plain .zshrc may run it later): register at the first prompt
+    _steelgate_compdef() {
+      add-zsh-hook -d precmd _steelgate_compdef
+      (( $+functions[compdef] )) && compdef _steelgate steelgate
+      return 0
+    }
+    add-zsh-hook precmd _steelgate_compdef
+  fi
+  (( $+aliases[sgui] || $+functions[sgui] || $+builtins[sgui] || $+commands[sgui] )) || alias sgui="${(q)_steelgate_bin} ui"
+  (( $+aliases[sgdoc] || $+functions[sgdoc] || $+builtins[sgdoc] || $+commands[sgdoc] )) || alias sgdoc="${(q)_steelgate_bin} doctor"
+  (( $+aliases[sgrun] || $+functions[sgrun] || $+builtins[sgrun] || $+commands[sgrun] )) || alias sgrun="${(q)_steelgate_bin} run --"
   return 0
 }
 _steelgate_init
@@ -142,29 +164,43 @@ unfunction _steelgate_init
 }
 
 // bashInit is the same for bash. Readline needs \001 and \002 around colour codes in a prompt that
-// comes from a variable; shell prompt --bash adds them.
-func bashInit() string {
+// comes from a variable; shell prompt --bash adds them. The prompt command runs after the user's
+// own, so theirs still see the last command's $? and PIPESTATUS, and it returns that $? again.
+func bashInit(bin string) string {
 	return `# Steelgate for bash: the logo in new terminals, a prompt segment and tab completion.
-# Loaded by: eval "$(steelgate shell init bash)"   Turn parts off with STEELGATE_NO_BANNER=1 or STEELGATE_NO_PROMPT=1.
+# Loaded by the block that steelgate shell install adds. Turn parts off with STEELGATE_NO_BANNER=1 or STEELGATE_NO_PROMPT=1.
+_steelgate_bin=` + shQuote(bin) + `
 _steelgate_init() {
   [[ $- == *i* ]] || return 0
-  command -v steelgate >/dev/null 2>&1 || return 0
-  if [[ -z $STEELGATE_NO_BANNER && -z $STEELGATE_BANNER_SHOWN && -t 1 && $TERM != dumb ]]; then
-    export STEELGATE_BANNER_SHOWN=1
-    steelgate shell banner 2>/dev/null
+  [[ -x $_steelgate_bin ]] || return 0
+  local here
+  here=$(tty 2>/dev/null) || here=none
+  if [[ -z ${STEELGATE_NO_BANNER-} && ${STEELGATE_BANNER_SHOWN-} != "$here" && -t 1 && ${TERM:-dumb} != dumb ]]; then
+    export STEELGATE_BANNER_SHOWN=$here
+    "$_steelgate_bin" shell banner 2>/dev/null
   fi
-  _steelgate_prompt_command() { STEELGATE_PROMPT="$(steelgate shell prompt --bash 2>/dev/null)"; }
-  case ";${PROMPT_COMMAND};" in
-    *";_steelgate_prompt_command;"*) ;;
-    *) PROMPT_COMMAND="_steelgate_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
-  esac
-  if [[ -z $STEELGATE_NO_PROMPT && $PS1 != *STEELGATE_PROMPT* ]]; then
-    PS1='${STEELGATE_PROMPT:+$STEELGATE_PROMPT }'"$PS1"
+  _steelgate_prompt_command() {
+    local status=$?
+    STEELGATE_PROMPT=$("$_steelgate_bin" shell prompt --bash 2>/dev/null)
+    return $status
+  }
+  if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then # bash 5.1+ may hold a list
+    [[ " ${PROMPT_COMMAND[*]} " == *" _steelgate_prompt_command "* ]] || PROMPT_COMMAND+=(_steelgate_prompt_command)
+  else
+    case ";${PROMPT_COMMAND-};" in
+      *";_steelgate_prompt_command;"*) ;;
+      *) PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND%;};}_steelgate_prompt_command" ;;
+    esac
+  fi
+  if [[ -z ${STEELGATE_NO_PROMPT-} && ${PS1-} != *STEELGATE_PROMPT* ]]; then
+    PS1='${STEELGATE_PROMPT:+$STEELGATE_PROMPT }'"${PS1-}"
   fi
 ` + indent(completionScript("bash"), "  ") + `
-  alias sgui >/dev/null 2>&1 || command -v sgui >/dev/null 2>&1 || alias sgui='steelgate ui'
-  alias sgdoc >/dev/null 2>&1 || command -v sgdoc >/dev/null 2>&1 || alias sgdoc='steelgate doctor'
-  alias sgrun >/dev/null 2>&1 || command -v sgrun >/dev/null 2>&1 || alias sgrun='steelgate run --'
+  local q
+  q=$(printf %q "$_steelgate_bin")
+  alias sgui >/dev/null 2>&1 || type sgui >/dev/null 2>&1 || alias sgui="$q ui"
+  alias sgdoc >/dev/null 2>&1 || type sgdoc >/dev/null 2>&1 || alias sgdoc="$q doctor"
+  alias sgrun >/dev/null 2>&1 || type sgrun >/dev/null 2>&1 || alias sgrun="$q run --"
   return 0
 }
 _steelgate_init
@@ -246,8 +282,28 @@ func zshQuote(s string) string {
 
 // ---- banner and prompt -------------------------------------------------------------------------
 
+// shellRoot is the project the gate results are kept under, found without starting a program:
+// the repository root read from .git, else the folder with the project's build file.
+func shellRoot(cwd string) string {
+	root, branch := gitInfo(cwd)
+	if branch != "" || isRepo(root) {
+		return root
+	}
+	return gate.MarkerRoot(cwd)
+}
+
+// openStore opens the history database only when it exists: a banner must not create one.
+func openStore(home string) (*store.DB, bool) {
+	path := store.Path(home)
+	if _, err := os.Stat(path); err != nil {
+		return nil, false
+	}
+	db, err := store.Open(path)
+	return db, err == nil
+}
+
 // shellBanner prints the wordmark with the version and one line of live status. It reads only local
-// files, so a new terminal opens without delay.
+// files and starts no other program, so a new terminal opens without delay.
 func shellBanner(io IO) {
 	p := term.New(io.Stdout, io.Getenv)
 	p.Logo("v"+strings.TrimPrefix(version.Version, "v"), "the engineering framework for Claude Code")
@@ -259,7 +315,7 @@ func shellBanner(io IO) {
 	} else {
 		parts = append(parts, p.Glyph(term.Shield)+p.Paint(term.Amber, "not connected to Claude Code (steelgate install)"))
 	}
-	if db, err := store.Open(store.Path(home)); err == nil {
+	if db, ok := openStore(home); ok {
 		defer db.Close()
 		var active string
 		var skills, sessions int
@@ -271,15 +327,8 @@ func shellBanner(io IO) {
 			parts = append(parts, p.Glyph(term.Books)+fmt.Sprintf("%s skills", thousands(skills)))
 		}
 		parts = append(parts, p.Glyph(term.Brain)+fmt.Sprintf("%d sessions this week", sessions))
-		root, branch := gitInfo(cwd)
-		if branch != "" || isRepo(root) || gate.ProjectRoot(cwd) != "" {
-			gateRoot := root
-			if branch == "" && !isRepo(root) {
-				gateRoot = gate.ProjectRoot(cwd)
-			}
-			if g := gatePart(p, db, gateRoot); !strings.Contains(g, "not run") {
-				parts = append(parts, g)
-			}
+		if g := gatePart(p, db, shellRoot(cwd)); !strings.Contains(g, "not run") {
+			parts = append(parts, g)
 		}
 	}
 	fmt.Fprintln(io.Stdout, "  "+strings.Join(parts, p.Dim("  ·  ")))
@@ -295,8 +344,9 @@ func thousands(n int) string {
 	return s
 }
 
-// shellPrompt is the prompt segment: Steelgate's shield, and the last gate in this project. It
-// starts no other program (git is read from .git) and answers in a few milliseconds.
+// shellPrompt is the prompt segment: Steelgate's lock, and the last gate in this project. It starts
+// no other program (git is read from .git) and answers in a few milliseconds. It holds fixed glyphs
+// and words only, so nothing a folder or branch is called can reach the prompt.
 func shellPrompt(io IO, zsh, bash bool) string {
 	fancy := io.Getenv("STEELGATE_STYLE") != "plain"
 	home := env.ForgeHome(io.Getenv)
@@ -322,49 +372,47 @@ func shellPrompt(io IO, zsh, bash bool) string {
 	}
 	out := wrap("38;5;42", shield)
 	cwd, _ := os.Getwd()
-	root, branch := gitInfo(cwd)
-	gateRoot := root
-	if branch == "" && !isRepo(root) {
-		gateRoot = gate.ProjectRoot(cwd)
-	}
-	if gateRoot != "" {
-		if db, err := store.Open(store.Path(home)); err == nil {
-			defer db.Close()
-			var data string
-			if db.QueryRow(`SELECT data FROM gate_results WHERE project = ?`, gateRoot).Scan(&data) == nil {
-				var r gate.Result
-				if json.Unmarshal([]byte(data), &r) == nil {
-					switch code, _, _ := gate.Ready(r.Gates); code {
-					case 0:
-						out += " " + wrap("38;5;42", map[bool]string{true: "✓", false: "gate ok"}[fancy])
-					case 1:
-						out += " " + wrap("38;5;203", map[bool]string{true: "✗", false: "gate failed"}[fancy])
-					default:
-						out += " " + wrap("38;5;214", map[bool]string{true: "●", false: "gate unverified"}[fancy])
-					}
+	if db, ok := openStore(home); ok {
+		defer db.Close()
+		var data string
+		if db.QueryRow(`SELECT data FROM gate_results WHERE project = ?`, shellRoot(cwd)).Scan(&data) == nil {
+			var r gate.Result
+			if json.Unmarshal([]byte(data), &r) == nil {
+				switch code, _, _ := gate.Ready(r.Gates); code {
+				case 0:
+					out += " " + wrap("38;5;42", map[bool]string{true: "✓", false: "gate ok"}[fancy])
+				case 1:
+					out += " " + wrap("38;5;203", map[bool]string{true: "✗", false: "gate failed"}[fancy])
+				default:
+					out += " " + wrap("38;5;214", map[bool]string{true: "●", false: "gate unverified"}[fancy])
 				}
 			}
 		}
 	}
-	return out // fixed glyphs and words only: nothing in it is read as a % escape by zsh
+	return out
 }
 
 // ---- install and uninstall ---------------------------------------------------------------------
 
+// The block install adds is marked so that uninstall removes exactly the bytes it added: its first
+// line says how many newlines were put before it ("sep=N") and whether the file was created.
 const (
 	blockStart  = "# >>> steelgate shell >>>"
 	blockEnd    = "# <<< steelgate shell <<<"
 	pluginMark  = "# Steelgate Oh My Zsh plugin (steelgate shell install)"
 	themeMark   = "# Steelgate Oh My Zsh theme (steelgate shell install)"
-	themeOldTag = "# steelgate: was "
+	themeOldTag = " # steelgate: was "
 )
+
+// shellGOOS is the system the start-up files are chosen for (a variable so tests can pick one).
+var shellGOOS = runtime.GOOS
 
 // shellTarget is where install puts things for this user.
 type shellTarget struct {
 	shell     string // zsh or bash
-	rc        string // ~/.zshrc or ~/.bashrc, links followed
+	rc        string // the start-up file, links followed
 	omz       string // Oh My Zsh's folder, when it is used
-	omzCustom string
+	omzCustom string // its custom folder; "" when it cannot be worked out
 }
 
 func findShellTarget(io IO) (shellTarget, error) {
@@ -377,31 +425,158 @@ func findShellTarget(io IO) (shellTarget, error) {
 			dir = home
 		}
 		t.rc = filepath.Join(dir, ".zshrc")
-		omz := io.Getenv("ZSH")
-		if omz == "" {
-			omz = filepath.Join(home, ".oh-my-zsh")
-		}
-		if _, err := os.Stat(filepath.Join(omz, "oh-my-zsh.sh")); err == nil {
-			t.omz = omz
-			t.omzCustom = io.Getenv("ZSH_CUSTOM")
-			if t.omzCustom == "" {
-				t.omzCustom = filepath.Join(omz, "custom")
-			}
-		}
 	case "bash":
-		t.rc = filepath.Join(home, ".bashrc")
+		t.rc = bashStartFile(home)
 	default:
-		return t, fmt.Errorf("your shell is %s; steelgate shell supports zsh and bash (add eval \"$(steelgate shell init zsh)\" yourself if your shell can run it)", printable(t.shell, 20))
+		return t, fmt.Errorf("your shell is %s; steelgate shell supports zsh and bash", printable(t.shell, 20))
 	}
 	if real, err := filepath.EvalSymlinks(t.rc); err == nil {
 		t.rc = real // a dotfiles link: edit the file it points to, keep the link
 	}
+	if t.shell == "zsh" {
+		rc, _ := os.ReadFile(t.rc)
+		omz := io.Getenv("ZSH")
+		if omz == "" {
+			if v, ok := expandPath(assigned(string(rc), "ZSH"), home, ""); ok && v != "" {
+				omz = v
+			} else {
+				omz = filepath.Join(home, ".oh-my-zsh")
+			}
+		}
+		if _, err := os.Stat(filepath.Join(omz, "oh-my-zsh.sh")); err == nil {
+			t.omz = omz
+			// .zshrc usually sets ZSH_CUSTOM without exporting it, so read it there as well
+			custom := io.Getenv("ZSH_CUSTOM")
+			if custom == "" {
+				custom = assigned(string(rc), "ZSH_CUSTOM")
+			}
+			switch v, ok := expandPath(custom, home, omz); {
+			case custom == "":
+				t.omzCustom = filepath.Join(omz, "custom")
+			case ok:
+				t.omzCustom = v
+			}
+		}
+	}
 	return t, nil
 }
 
+// bashStartFile is the file an interactive bash in a new terminal reads. Linux terminals start
+// non-login shells, which read ~/.bashrc. macOS terminals start login shells, which read the first
+// of ~/.bash_profile, ~/.bash_login and ~/.profile; when that one loads ~/.bashrc, ~/.bashrc is used.
+func bashStartFile(home string) string {
+	if shellGOOS != "darwin" {
+		return filepath.Join(home, ".bashrc")
+	}
+	for _, name := range []string{".bash_profile", ".bash_login", ".profile"} {
+		path := filepath.Join(home, name)
+		if data, err := os.ReadFile(path); err == nil {
+			if strings.Contains(string(data), ".bashrc") {
+				return filepath.Join(home, ".bashrc")
+			}
+			return path
+		}
+	}
+	return filepath.Join(home, ".bash_profile")
+}
+
+// assigned is the last value a start-up file gives NAME (NAME=..., export NAME=...), unquoted.
+func assigned(text, name string) string {
+	re := regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?` + name + `=(.*)$`)
+	value := ""
+	for _, m := range re.FindAllStringSubmatch(text, -1) {
+		v := strings.TrimSpace(strings.TrimSuffix(m[1], "\r"))
+		switch {
+		case len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && strings.IndexByte(v[1:], v[0]) >= 0:
+			v = v[1 : 1+strings.IndexByte(v[1:], v[0])]
+		default:
+			if i := strings.Index(v, " #"); i >= 0 {
+				v = strings.TrimSpace(v[:i])
+			}
+		}
+		value = v
+	}
+	return value
+}
+
+// expandPath expands ~, $HOME and $ZSH in a folder from a start-up file. ok is false when anything
+// else would have to be expanded by the shell.
+func expandPath(v, home, zsh string) (string, bool) {
+	if v == "" {
+		return "", true
+	}
+	if v == "~" || strings.HasPrefix(v, "~/") {
+		v = home + v[1:]
+	}
+	for _, r := range [][2]string{{"${HOME}", home}, {"$HOME", home}, {"${ZSH}", zsh}, {"$ZSH", zsh}} {
+		if r[1] != "" {
+			v = strings.ReplaceAll(v, r[0], r[1])
+		}
+	}
+	if strings.ContainsAny(v, "$`") || !filepath.IsAbs(v) {
+		return "", false
+	}
+	return filepath.Clean(v), true
+}
+
+// loader is the body of the block: it finds steelgate on PATH or where it was at install time, and
+// loads the integration. bash's block may land in ~/.profile, which sh also reads, so it checks
+// that bash is reading it.
+func loader(shell string) string {
+	bin := shQuote(selfPath())
+	if shell == "zsh" {
+		return "_sg=${commands[steelgate]:-" + bin + "}\n[[ -x $_sg ]] && eval \"$(\"$_sg\" shell init zsh)\"\nunset _sg\n"
+	}
+	return "if [ -n \"${BASH_VERSION-}\" ]; then\n  _sg=$(command -v steelgate 2>/dev/null || printf '%s' " + bin + ")\n  [ -x \"$_sg\" ] && eval \"$(\"$_sg\" shell init bash)\"\n  unset _sg\nfi\n"
+}
+
+func block(body string, sep int, created bool) string {
+	head := blockStart
+	if sep > 0 {
+		head += fmt.Sprintf(" sep=%d", sep)
+	}
+	if created {
+		head += " created"
+	}
+	return head + "\n" + body + blockEnd + "\n"
+}
+
+// removeBlocks takes out every block install added, with the newlines it put before each. created
+// reports that install created the file.
+func removeBlocks(text string) (out string, created bool) {
+	for {
+		i := strings.Index(text, blockStart)
+		if i < 0 {
+			return text, created
+		}
+		head := text[i:]
+		if nl := strings.IndexByte(head, '\n'); nl >= 0 {
+			head = head[:nl]
+		}
+		j := strings.Index(text[i:], blockEnd)
+		if j < 0 {
+			return text, created // the end marker was deleted by hand: leave the file alone
+		}
+		end := i + j + len(blockEnd)
+		if strings.HasPrefix(text[end:], "\r\n") {
+			end += 2
+		} else if strings.HasPrefix(text[end:], "\n") {
+			end++
+		}
+		start, sep := i, 0
+		if k := strings.Index(head, "sep="); k >= 0 {
+			fmt.Sscanf(head[k+len("sep="):], "%d", &sep)
+		}
+		for ; sep > 0 && start > 0 && text[start-1] == '\n'; sep-- {
+			start--
+		}
+		created = created || strings.Contains(head, " created")
+		text = text[:start] + text[end:]
+	}
+}
+
 var omzSource = regexp.MustCompile(`(?m)^[ \t]*(source|\.)[ \t]+["']?\$\{?ZSH\}?/oh-my-zsh\.sh`)
-var omzTheme = regexp.MustCompile(`(?m)^([ \t]*ZSH_THEME=)(["']?)([^"'\n#]*)(["']?)[ \t]*$`)
-var omzSwitched = regexp.MustCompile(`(?m)^([ \t]*ZSH_THEME=)"steelgate" ` + regexp.QuoteMeta(themeOldTag) + `(.*)$`)
+var omzThemeLine = regexp.MustCompile(`(?m)^([ \t]*(?:export[ \t]+)?ZSH_THEME=)(.*)$`)
 
 func shellInstall(io IO, theme bool) int {
 	p := term.New(io.Stdout, io.Getenv)
@@ -409,51 +584,57 @@ func shellInstall(io IO, theme bool) int {
 	if err != nil {
 		return Fail(io, "%v", err)
 	}
-	rc, _ := os.ReadFile(t.rc)
+	rc, readErr := os.ReadFile(t.rc)
+	created := os.IsNotExist(readErr)
 	text := string(rc)
 	saved, err := backup.Create(filepath.Join(env.ForgeHome(io.Getenv), "backups"), "before-shell", map[string]string{"shell/" + filepath.Base(t.rc): t.rc})
 	if err != nil {
 		return Fail(io, "backup failed, nothing was changed: %v", err)
 	}
 	p.Step(term.Backup, "Backed up", "%s to %s", term.Home(t.rc), term.Home(saved.Path))
-	block := blockStart + "\n" + `command -v steelgate >/dev/null 2>&1 && eval "$(steelgate shell init ` + t.shell + `)"` + "\n" + blockEnd + "\n"
+	appendBlock := func() {
+		sep := 0
+		switch {
+		case text == "":
+		case strings.HasSuffix(text, "\n"):
+			sep = 1
+		default:
+			sep = 2
+		}
+		text += strings.Repeat("\n", sep) + block(loader(t.shell), sep, created)
+	}
+	usePlugin := t.omz != "" && t.omzCustom != ""
+	if t.omz != "" && t.omzCustom == "" {
+		p.Step(term.Warn, "Oh My Zsh", "its custom folder (ZSH_CUSTOM) could not be worked out, so Steelgate loads from %s instead of as a plugin", term.Home(t.rc))
+	}
 	switch {
 	case strings.Contains(text, blockStart):
 		p.Step(term.OK, "Shell", "already set up in %s", term.Home(t.rc))
-	case t.omz != "":
-		plugin := filepath.Join(t.omzCustom, "plugins", "steelgate")
-		if err := os.MkdirAll(plugin, 0o755); err != nil {
+	case usePlugin && omzSource.MatchString(text):
+		if err := writeOMZFiles(t); err != nil {
 			return Fail(io, "%v", err)
 		}
-		pluginText := pluginMark + "\n(( $+commands[steelgate] )) && eval \"$(steelgate shell init zsh)\"\n"
-		if err := fsutil.WriteAtomic(filepath.Join(plugin, "steelgate.plugin.zsh"), []byte(pluginText), 0o644); err != nil {
-			return Fail(io, "%v", err)
-		}
-		os.MkdirAll(filepath.Join(t.omzCustom, "themes"), 0o755)
-		if err := fsutil.WriteAtomic(filepath.Join(t.omzCustom, "themes", "steelgate.zsh-theme"), []byte(omzThemeFile), 0o644); err != nil {
-			return Fail(io, "%v", err)
-		}
-		line := blockStart + "\nplugins+=(steelgate)\n" + blockEnd + "\n"
-		if loc := omzSource.FindStringIndex(text); loc != nil {
-			text = text[:loc[0]] + line + text[loc[0]:] // plugins must be listed before Oh My Zsh loads
-		} else {
-			text += "\n" + block // no `source $ZSH/oh-my-zsh.sh` found: load it directly
-		}
+		loc := omzSource.FindStringIndex(text)
+		text = text[:loc[0]] + block("plugins+=(steelgate)\n", 0, false) + text[loc[0]:] // listed before Oh My Zsh loads
 		p.Step(term.Plugin, "Oh My Zsh", "steelgate plugin and theme added to %s", term.Home(t.omzCustom))
 	default:
-		if text != "" && !strings.HasSuffix(text, "\n") {
-			text += "\n"
-		}
-		text += "\n" + block
+		appendBlock()
 	}
-	if theme && t.omz != "" {
-		if m := omzTheme.FindStringSubmatchIndex(text); m != nil && !strings.Contains(text[m[0]:m[1]], "steelgate") {
-			old := text[m[4]:m[9]] // the value as written, quotes included, to restore exactly
-			text = text[:m[0]] + text[m[2]:m[3]] + `"steelgate" ` + themeOldTag + old + text[m[1]:]
-			p.Step(term.Sparkle, "Theme", "ZSH_THEME is now steelgate (was %s)", printable(old, 40))
+	if theme {
+		_, themeErr := os.Stat(filepath.Join(t.omzCustom, "themes", "steelgate.zsh-theme"))
+		switch m := omzThemeLine.FindStringSubmatchIndex(text); {
+		case !usePlugin || themeErr != nil || !omzSource.MatchString(text):
+			p.Step(term.Warn, "Theme", "the steelgate theme needs Oh My Zsh with a known custom folder; your prompt is unchanged")
+		case m == nil:
+			p.Step(term.Warn, "Theme", `no ZSH_THEME line in %s: add ZSH_THEME="steelgate" yourself`, term.Home(t.rc))
+		case strings.Contains(text[m[4]:m[5]], "steelgate"):
+		default:
+			original := text[m[0]:m[1]]
+			text = text[:m[0]] + text[m[2]:m[3]] + `"steelgate"` + themeOldTag + original + text[m[1]:]
+			p.Step(term.Sparkle, "Theme", "ZSH_THEME is now steelgate (uninstall puts back: %s)", printable(strings.TrimSpace(original), 60))
 		}
 	}
-	if string(rc) != text {
+	if string(rc) != text || created {
 		mode := os.FileMode(0o644)
 		if info, err := os.Stat(t.rc); err == nil {
 			mode = info.Mode().Perm()
@@ -467,37 +648,66 @@ func shellInstall(io IO, theme bool) int {
 	return ExitOK
 }
 
+func writeOMZFiles(t shellTarget) error {
+	plugin := filepath.Join(t.omzCustom, "plugins", "steelgate")
+	if err := os.MkdirAll(plugin, 0o755); err != nil {
+		return err
+	}
+	if err := fsutil.WriteAtomic(filepath.Join(plugin, "steelgate.plugin.zsh"), []byte(pluginMark+"\n"+loader("zsh")), 0o644); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(t.omzCustom, "themes"), 0o755); err != nil {
+		return err
+	}
+	return fsutil.WriteAtomic(filepath.Join(t.omzCustom, "themes", "steelgate.zsh-theme"), []byte(omzThemeFile), 0o644)
+}
+
 func shellUninstall(io IO) int {
 	p := term.New(io.Stdout, io.Getenv)
 	t, err := findShellTarget(io)
 	if err != nil {
 		return Fail(io, "%v", err)
 	}
-	rc, _ := os.ReadFile(t.rc)
-	text := regexp.MustCompile(`(?s)\n?`+regexp.QuoteMeta(blockStart)+`.*?`+regexp.QuoteMeta(blockEnd)+`\n?`).ReplaceAllString(string(rc), "\n")
-	text = omzSwitched.ReplaceAllString(text, "${1}${2}") // ZSH_THEME back to what it was
-	text = strings.TrimRight(text, "\n") + "\n"
-	if strings.TrimSpace(string(rc)) != "" && text != string(rc) {
+	rc, readErr := os.ReadFile(t.rc)
+	text, created := removeBlocks(string(rc))
+	// ZSH_THEME back to the line it was, byte for byte
+	lines := strings.SplitAfter(text, "\n")
+	for i, line := range lines {
+		if k := strings.Index(line, `"steelgate"`+themeOldTag); k >= 0 && omzThemeLine.MatchString(strings.TrimRight(line, "\r\n")) {
+			lines[i] = line[k+len(`"steelgate"`+themeOldTag):]
+		}
+	}
+	text = strings.Join(lines, "")
+	if readErr == nil && text != string(rc) {
 		if _, err := backup.Create(filepath.Join(env.ForgeHome(io.Getenv), "backups"), "before-shell-uninstall", map[string]string{"shell/" + filepath.Base(t.rc): t.rc}); err != nil {
 			return Fail(io, "backup failed, nothing was changed: %v", err)
 		}
-		mode := os.FileMode(0o644)
-		if info, err := os.Stat(t.rc); err == nil {
-			mode = info.Mode().Perm()
+		if created && text == "" {
+			if err := os.Remove(t.rc); err != nil {
+				return Fail(io, "%v", err)
+			}
+			p.Step(term.Broom, "Removed", "%s, which Steelgate had created", term.Home(t.rc))
+		} else {
+			mode := os.FileMode(0o644)
+			if info, err := os.Stat(t.rc); err == nil {
+				mode = info.Mode().Perm()
+			}
+			if err := fsutil.WriteAtomic(t.rc, []byte(text), mode); err != nil {
+				return Fail(io, "%v", err)
+			}
+			p.Step(term.Broom, "Removed", "Steelgate from %s", term.Home(t.rc))
 		}
-		if err := fsutil.WriteAtomic(t.rc, []byte(text), mode); err != nil {
-			return Fail(io, "%v", err)
-		}
-		p.Step(term.Broom, "Removed", "Steelgate from %s", term.Home(t.rc))
 	}
-	if t.omz != "" {
+	if t.omzCustom != "" {
 		for path, mark := range map[string]string{
 			filepath.Join(t.omzCustom, "plugins", "steelgate", "steelgate.plugin.zsh"): pluginMark,
 			filepath.Join(t.omzCustom, "themes", "steelgate.zsh-theme"):                themeMark,
 		} {
 			if data, err := os.ReadFile(path); err == nil && strings.HasPrefix(string(data), mark) { // only files Steelgate wrote
 				os.Remove(path)
-				os.Remove(filepath.Dir(path)) // the plugin folder, when empty
+				if strings.HasSuffix(filepath.Dir(path), filepath.Join("plugins", "steelgate")) {
+					os.Remove(filepath.Dir(path)) // the plugin folder, when empty
+				}
 			}
 		}
 	}
@@ -512,10 +722,18 @@ func shellStatus(io IO) int {
 		return Fail(io, "%v", err)
 	}
 	rc, _ := os.ReadFile(t.rc)
-	if strings.Contains(string(rc), blockStart) {
-		p.Step(term.OK, "Shell", "set up in %s", term.Home(t.rc))
-	} else {
+	switch {
+	case !strings.Contains(string(rc), blockStart):
 		p.Step(term.Warn, "Shell", "not set up: steelgate shell install")
+	case strings.Contains(string(rc), "plugins+=(steelgate)"):
+		plugin := filepath.Join(t.omzCustom, "plugins", "steelgate", "steelgate.plugin.zsh")
+		if _, err := os.Stat(plugin); t.omzCustom == "" || err != nil {
+			p.Step(term.Fail, "Oh My Zsh", "the steelgate plugin is listed but missing: run steelgate shell install again")
+		} else {
+			p.Step(term.OK, "Shell", "set up as an Oh My Zsh plugin in %s", term.Home(t.omzCustom))
+		}
+	default:
+		p.Step(term.OK, "Shell", "set up in %s", term.Home(t.rc))
 	}
 	if t.omz != "" {
 		p.Step(term.Plugin, "Oh My Zsh", "found at %s", term.Home(t.omz))
@@ -523,16 +741,13 @@ func shellStatus(io IO) int {
 	return ExitOK
 }
 
-// omzThemeFile is the steelgate theme for Oh My Zsh: folder, git branch and state, and Steelgate's
-// segment on the right.
+// omzThemeFile is the steelgate theme for Oh My Zsh: folder, git branch and state, and a prompt
+// that turns red after a failed command. Steelgate's segment on the right comes from the plugin.
 const omzThemeFile = themeMark + `
-# Folder, git branch and state on the first line, a prompt that turns red after a failed command on
-# the second, and Steelgate's guard and gate on the right.
 PROMPT='%F{141}╭─%f %B%F{141}steel%F{45}gate%f%b %F{75}%~%f $(git_prompt_info)
 %F{141}╰─%f%(?.%F{42}.%F{203})❯%f '
 ZSH_THEME_GIT_PROMPT_PREFIX="%F{245}on%f %F{42}"
 ZSH_THEME_GIT_PROMPT_SUFFIX="%f"
 ZSH_THEME_GIT_PROMPT_DIRTY=" %F{214}✱%f"
 ZSH_THEME_GIT_PROMPT_CLEAN=""
-RPROMPT='${STEELGATE_PROMPT}'
 `

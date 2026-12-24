@@ -72,7 +72,7 @@ func statusLine(p *term.Printer, forgeHome, cwd string, in statusInput) string {
 	root, branch := gitInfo(cwd)
 	gateRoot := root
 	if branch == "" && !isRepo(root) {
-		gateRoot = gate.ProjectRoot(cwd) // `gate run` keys a project without git by its build file
+		gateRoot = gate.MarkerRoot(cwd) // `gate run` keys a project without git by its build file; no git process
 	}
 	where := p.Glyph(term.Folder) + printable(filepath.Base(root), 60)
 	if branch != "" {

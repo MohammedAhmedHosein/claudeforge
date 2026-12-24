@@ -247,7 +247,23 @@ steelgate shell install --theme   # Oh My Zsh: also switch to the steelgate them
 steelgate shell uninstall         # put your shell files back exactly as they were
 ```
 
-Each new terminal window opens with the STEELGATE logo and one line of live status: whether the guard is on, how many reviewed skills are ready, your sessions this week and the project's last quality gate. The prompt gets a small segment on the right (🔒, then ✓, ✗ or ● for the last gate in this project), and Tab completes every Steelgate command. Nothing runs in scripts or non-interactive shells, a backup is made first, and `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off. The prompt segment reads only local files and starts no other program.
+Each new terminal window opens with the STEELGATE logo and one line of live status:
+- whether the guard is on;
+- how many reviewed skills are ready;
+- your sessions this week;
+- the project's last quality gate.
+
+The prompt also gets a small segment on the right: 🔒, then ✓, ✗ or ● for the last gate in this project. Tab completes every Steelgate command.
+
+It is built to leave your shell as it was:
+- It does nothing in scripts and non-interactive shells.
+- It works when `steelgate` is not on your PATH yet, and with `set -u`.
+- It turns on no shell option, and starts no program at each prompt.
+- A right prompt you set yourself is kept.
+- A backup is made first, and `steelgate shell uninstall` gives your files back byte for byte.
+- `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.
+
+If your prompt is rebuilt before every command (starship, powerlevel10k), add `$STEELGATE_PROMPT` to it yourself.
 
 ## ❓ FAQ
 

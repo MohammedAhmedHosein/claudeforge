@@ -2,13 +2,26 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `steelgate shell install`: Steelgate in your terminal.
+  - **Logo and status:** each new terminal opens with the STEELGATE logo and one line of live status (guard, reviewed skills, sessions this week, the project's last gate).
+  - **Prompt segment:** a small segment on the right of the prompt (🔒, then ✓, ✗ or ● for the last gate). It leaves a right prompt you set yourself alone.
+  - **Tab completion** for every command and sub-command.
+  - **Oh My Zsh:** a real `steelgate` plugin and a `steelgate` theme. `--theme` switches to the theme, and uninstall puts your old `ZSH_THEME` line back.
+  - **Plain zsh and bash:** a marked block in your start-up file. On macOS, bash uses the file login shells read.
+  - **Safe for your setup:** it makes a backup first. `steelgate shell uninstall` gives back the files byte for byte. The integration works when `steelgate` is not on PATH yet, with `set -u`, and with your own prompt commands. It turns on no shell option and starts no program at each prompt. `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns one part off.
+
+### Improved
+- The status line no longer starts `git` in folders outside a repository. It finds the project from its build file, as `gate run` does.
+
 ## [0.3.0] - 2026-12-24
 
 ### Changed
 - **ClaudeForge is now Steelgate.** The name ClaudeForge was already used by another Claude Code project. The command is `steelgate`, the plugin is `steelgate@steelgate`, settings live in `~/.steelgate`, environment variables start with `STEELGATE_`, agents are `steelgate:*`, and the repository is `MohammedAhmedHosein/steelgate`. Existing installs move over by themselves: `claudeforge update` installs Steelgate, which backs up and moves `~/.claudeforge`, replaces the old plugin and settings, and keeps `claudeforge` working as an alias (with a notice) until 0.5.0.
 
 ### Added
-- `steelgate shell install`: Steelgate in your terminal. New terminal windows open with the STEELGATE logo and a live status line (guard, skills, sessions this week, the project's last gate); the prompt gets a small segment on the right (🔒 and ✓/✗/● for the last gate); tab completion covers every command and sub-command. With Oh My Zsh it installs a real `steelgate` plugin and a `steelgate` theme (`--theme` switches to it and remembers yours); otherwise it adds a marked block to `~/.zshrc` or `~/.bashrc`. A backup comes first, `steelgate shell uninstall` restores the files exactly, and `STEELGATE_NO_BANNER=1` or `STEELGATE_NO_PROMPT=1` turns a part off.
 - Opt-in online skill search on skills.sh for the gaps the local catalog leaves: `steelgate catalog online on|off|status`, `catalog search --online <words>` and `catalog show --online <owner/repo@skill>`, plus a switch in the guided setup (off by default). Search sends at most 6 short words and refuses anything that looks like a path, URL, email or key; results from unrelated bundle repositories are left out. Reading a skill, unlocking a restricted one and turning online search on always ask the user (the guard and a permission rule, with any flag spelling), as does pointing the catalog at another settings folder or skill server, and it is shown only if skills.sh's published audits all pass (a failure stops it before download) and Steelgate's review finds nothing serious. Hidden and control characters are removed before the review, so the reviewed text is exactly the text shown; unsafe file names or several SKILL.md files are refused; refusals never repeat third-party names or text; and the text is framed by random markers. Nothing is installed. Steelgate talks to skills.sh directly, so it needs no Node.js and sends no telemetry. When it is on and nothing local matches, the prompt hook tells Claude it can search.
 
 ### Improved

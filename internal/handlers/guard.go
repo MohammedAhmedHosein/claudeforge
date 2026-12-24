@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 
 	"github.com/MohammedAhmedHosein/steelgate/internal/guard"
 	"github.com/MohammedAhmedHosein/steelgate/internal/hook"
@@ -53,7 +52,7 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	case "deny":
 		return &hook.Result{Decision: "deny", Reason: "Blocked by the Steelgate guard: " + v.Reason + "."}, nil
 	case "ask":
-		if !asksIn(ctx.In.PermissionMode, ctx.In.ToolName, ctx.In.Command()) {
+		if v.FollowsMode && !asksIn(ctx.In.PermissionMode, ctx.In.ToolName) {
 			return nil, nil // the mode chosen in Claude Code decides
 		}
 		return &hook.Result{Decision: "ask", Reason: "Steelgate safety check: " + v.Reason + ". Approve only if you want this now."}, nil
@@ -61,25 +60,19 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	return nil, nil
 }
 
-// asksIn reports whether Steelgate asks in the permission mode chosen in Claude Code (Shift+Tab).
-// Blocks, the short never-list, stand in every mode. Asks follow the mode:
-//   - auto and bypass: Steelgate does not ask; Claude Code's mode decides;
-//   - accept edits: no asks about file edits (commands are still asked about);
+// asksIn reports whether an ask about ordinary risk (a deploy, a migration, destructive SQL or Git)
+// is made in the permission mode chosen in Claude Code (Shift+Tab). Blocks, the short never-list,
+// stand in every mode, and so do asks the guard does not mark as following the mode: switching
+// Steelgate itself off, changing its files or Claude Code's settings, and commands it could not check.
+//   - auto and bypass: Steelgate does not ask about ordinary risk; Claude Code's mode decides;
+//   - accept edits: no such asks about file edits (commands are still asked about);
 //   - manual (default) and plan: asks as always.
-//
-// One kind of ask stays in every mode: switching Steelgate itself off or taking it from elsewhere,
-// so an agent cannot turn off its own guard without the user.
-func asksIn(mode, tool, command string) bool {
+func asksIn(mode, tool string) bool {
 	switch mode {
 	case "auto", "bypassPermissions":
-		return touchesSteelgate.MatchString(command)
+		return false
 	case "acceptEdits":
 		return tool != "Write" && tool != "Edit" && tool != "NotebookEdit"
 	}
 	return true
 }
-
-// touchesSteelgate finds a command that switches Steelgate off or swaps where it comes from: steelgate
-// uninstall/rollback/install/update/setup, claude plugin uninstall/disable or marketplace remove of
-// steelgate, or a STEELGATE_ location override. It errs on the side of matching.
-var touchesSteelgate = regexp.MustCompile(`(?i)\b(steelgate|claudeforge)(\.exe)?['"]?\s+(uninstall|rollback|install|update|setup)\b|\bplugins?\s+(uninstall|remove|rm|disable|marketplace\s+(remove|rm))\b[^;&|\n]*\b(steelgate|claudeforge)\b|\b(STEELGATE|CLAUDEFORGE)_(HOME|SKILLS_URL|BASE_URL|API_URL|MARKETPLACE|BIN)=`)

@@ -21,14 +21,23 @@ The user's projects, credentials on the machine, remote environments (DEV, QA, U
 ## Permission modes
 
 The guard reads the permission mode chosen in Claude Code with every tool call.
-- **Blocks** stand in every mode.
-- **Asks** follow the mode:
-  - **auto and bypass:** none, because the user chose to let Claude Code decide (auto mode has its own reviewer).
-  - **accept edits:** none about file edits.
-  - **manual and plan:** as always.
-- **Exception:** an ask about switching Steelgate itself off or swapping its source stays in every mode. That way a prompt injection cannot use auto mode to remove the guard.
 
-So in auto or bypass mode, a risky but not catastrophic command (a production deploy, a migration) runs without Steelgate asking. Choose manual mode for work where you want those prompts.
+**Blocks stand in every mode.**
+
+**Asks that follow the mode.** Only asks about ordinary risk do this: deploys, production targets, migrations, destructive SQL, destructive Git, deleting folders in the home folder, and editing production settings files or private keys. The guard marks each one where it is made.
+- auto and bypass: no such asks;
+- accept edits: no such asks about file edits;
+- manual and plan: as always.
+
+**Asks that hold in every mode.**
+- **Switching Steelgate off or swapping its source:** `steelgate uninstall`, `claude plugin disable steelgate@steelgate`, `STEELGATE_*` location overrides, in every spelling the guard can read.
+- **Changing Steelgate's own files, or the Claude Code settings and plugins that switch it on:** for example `rm ~/.local/bin/steelgate`, `sed -i` on `~/.claude/settings.json`, a redirect into it, or a Write.
+- **Commands the guard could not check:** too long, too slow, nested too deeply, code held in text, lines it cannot read safely.
+- **Piping a download into a shell, and a credential on the command line.**
+
+So a prompt injection cannot use auto mode to remove the guard, and a command the guard could not read does not run silently.
+
+The consequence: in auto or bypass mode, a risky but not catastrophic command, such as a production deploy, runs without Steelgate asking. Choose manual mode for work where you want those prompts.
 
 ## Out of scope
 A malicious local user, a compromised Claude Code binary, and deliberate attacks by a model instructed to evade the guard. Use Claude Code's sandbox for those.

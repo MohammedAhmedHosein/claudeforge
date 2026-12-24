@@ -24,6 +24,7 @@ type bashReading struct {
 	cmds          []bashCommand
 	compoundInput []string // heredocs and here-strings fed to { }, ( ), if, while, for or case: any command inside may read them
 	pipedShells   int      // shells (or ssh) reading commands from a pipe
+	selfWrites    []string // output redirected into Steelgate's files or Claude Code's settings
 	rawWords      []string // command words as written, for zsh expansions that run code
 }
 
@@ -101,6 +102,9 @@ func bashView(command string) (r bashReading, ok bool) {
 					input = append(input, wordTextIn(rd.Hdoc, true))
 				case rd.Op == syntax.WordHdoc && rd.Word != nil:
 					input = append(input, wordText(rd.Word))
+				case (rd.Op == syntax.RdrOut || rd.Op == syntax.AppOut || rd.Op == syntax.ClbOut || rd.Op == syntax.RdrAll || rd.Op == syntax.AppAll || rd.Op == syntax.RdrInOut) &&
+					rd.Word != nil && steelgateFiles.MatchString(cleanTarget(wordText(rd.Word))):
+					r.selfWrites = append(r.selfWrites, wordText(rd.Word))
 				case rd.Op == syntax.RdrIn && rd.Word != nil && strings.Contains(wordText(rd.Word), generated):
 					generatedInput = true
 					if call, isCall := x.Cmd.(*syntax.CallExpr); isCall && readsCommands(call) {
@@ -396,35 +400,38 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 	if !ok {
 		// bash would stop at a syntax error, but only after running what came before it; that
 		// cannot be read reliably, so it is the user's call.
-		return []Verdict{{"ask", "it cannot be read as a complete bash or zsh command, so not every part of it can be checked"}}
+		return []Verdict{{Decision: "ask", Reason: "it cannot be read as a complete bash or zsh command, so not every part of it can be checked"}}
 	}
 	var verdicts []Verdict
 	if r.pipedShells > 0 {
-		verdicts = append(verdicts, Verdict{"ask", "a shell runs commands it reads from a pipe"})
+		verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a shell runs commands it reads from a pipe"})
+	}
+	for _, target := range r.selfWrites {
+		verdicts = append(verdicts, selfVerdict(target))
 	}
 	for _, w := range r.rawWords {
 		if zshCode.MatchString(w) {
-			verdicts = append(verdicts, Verdict{"ask", "zsh would run code while expanding a word (a glob qualifier or the (e) flag)"})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "zsh would run code while expanding a word (a glob qualifier or the (e) flag)"})
 			break
 		}
 	}
 	for _, in := range r.compoundInput {
 		if v := inspect(in, cwd, depth+1); v.Decision != "" {
-			verdicts = append(verdicts, Verdict{"ask", "input to a { } or ( ) block may be run by a shell inside it: " + v.Reason})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "input to a { } or ( ) block may be run by a shell inside it: " + v.Reason})
 		}
 	}
 	for _, cmd := range r.cmds {
 		if len(cmd.argv) == 1 && cmd.argv[0] == tooManyWords[0] {
-			verdicts = append(verdicts, Verdict{"ask", "its braces expand to too many words to check in time"})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "its braces expand to too many words to check in time"})
 			continue
 		}
 		raw := shell.Unwrap(cmd.argv, isTool)
 		if strings.Contains(raw.Program, obscured) || strings.Contains(raw.Program, generated) || isGlob(raw.Program) {
-			verdicts = append(verdicts, Verdict{"ask", "the name of the program it runs is spelled so it is only known when it runs"})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "the name of the program it runs is spelled so it is only known when it runs"})
 		}
 		c := shell.Unwrap(plainRuntime(cmd.argv), isTool)
 		c.Program = programName(c.Program)
-		verdicts = append(verdicts, check(c, cwd, command, depth))
+		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c))
 		verdicts = append(verdicts, nestedCommand(c.Program, c.Args, cwd, depth)...)
 		for _, body := range cmd.input {
 			switch {
@@ -434,14 +441,14 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 				verdicts = append(verdicts, checkSQL(body, command), sqlShellEscape(body))
 			default:
 				if v := inspectAs(body, cwd, depth+1, false); v.Decision != "" { // text, not necessarily bash
-					verdicts = append(verdicts, Verdict{"ask", "a line fed to " + c.Program + " would be dangerous if a shell runs it: " + v.Reason})
+					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line fed to " + c.Program + " would be dangerous if a shell runs it: " + v.Reason})
 				}
 			}
 		}
 		if sqlClients[c.Program] {
 			verdicts = append(verdicts, sqlShellEscape(strings.Join(c.Args, "\n")))
 			if cmd.generatedInput || strings.Contains(strings.Join(raw.Args, " "), generated) {
-				verdicts = append(verdicts, Verdict{"ask", "the SQL client reads commands made when it runs"}) // psql -f <(...), psql < <(...)
+				verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "the SQL client reads commands made when it runs"}) // psql -f <(...), psql < <(...)
 			}
 		}
 		for _, w := range c.Wrappers { // also what a wrapper itself runs: sudo script -c, nohup flock F -c, FOO=1 su -c
@@ -452,7 +459,7 @@ func bashChecks(command, cwd string, depth int) []Verdict {
 		if (shell.Shells[c.Program] && !hasFlag(raw.Args, "-c")) || c.Program == "source" || c.Program == "." {
 			for _, a := range raw.Args { // bash <(...), bash -o errexit <(...), source <(...)
 				if strings.Contains(a, generated) {
-					verdicts = append(verdicts, Verdict{"ask", "a shell runs a script made when it runs"})
+					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a shell runs a script made when it runs"})
 					break
 				}
 			}
@@ -533,7 +540,7 @@ func nestedCommand(program string, args []string, cwd string, depth int) []Verdi
 			}
 			name := strings.ToLower(strings.TrimLeft(a, "-/"))
 			if psParam(name, "encodedcommand", 1) || name == "ec" {
-				out = append(out, Verdict{"ask", "it runs an encoded PowerShell command that cannot be checked"})
+				out = append(out, Verdict{Decision: "ask", Reason: "it runs an encoded PowerShell command that cannot be checked"})
 				break
 			}
 			if (psParam(name, "command", 1) || psParam(name, "commandwithargs", 8) || name == "cwa") && i+1 < len(args) {
@@ -570,7 +577,7 @@ func powerShellArgs(args []string, cwd string) []Verdict {
 				return []Verdict{powerShell(strings.Join(args[i+1:], " "), cwd)}
 			}
 		case psParam(name, "encodedcommand", 1) || name == "ec" || name == "en":
-			return []Verdict{{"ask", "it runs an encoded PowerShell command that cannot be checked"}}
+			return []Verdict{{Decision: "ask", Reason: "it runs an encoded PowerShell command that cannot be checked"}}
 		case psParam(name, "file", 1):
 			return nil // a script file: its text is not here to check
 		case psParam(name, "executionpolicy", 2) || name == "ep" || psParam(name, "windowstyle", 1) || psParam(name, "configurationname", 4) ||
@@ -596,7 +603,7 @@ func psParam(name, full string, min int) bool {
 // system and pager; sqlcmd !!; COPY ... TO PROGRAM on the server.
 func sqlShellEscape(text string) Verdict {
 	if sqlEscape.MatchString(text) {
-		return Verdict{"ask", "the SQL client is told to run a shell command"}
+		return Verdict{Decision: "ask", Reason: "the SQL client is told to run a shell command"}
 	}
 	return Verdict{}
 }

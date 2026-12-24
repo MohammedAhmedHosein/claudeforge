@@ -23,7 +23,17 @@ import (
 )
 
 // Verdict is the guard's answer; an empty Decision means the command is fine.
-type Verdict struct{ Decision, Reason string }
+// Verdict is the guard's answer. Decision is "deny", "ask" or "" (let it run). FollowsMode marks an
+// ask about ordinary risk (a deploy, a migration, destructive SQL or Git) that the permission mode
+// chosen in Claude Code may waive: auto and bypass mode run it without asking. Every other ask, about
+// switching Steelgate off or about a command that could not be checked, holds in every mode.
+type Verdict struct {
+	Decision, Reason string
+	FollowsMode      bool
+}
+
+// risk is an ask that follows the permission mode.
+func risk(reason string) Verdict { return Verdict{Decision: "ask", Reason: reason, FollowsMode: true} }
 
 var (
 	protected    = regexp.MustCompile(`^(main|master|trunk|develop|dev|qa|prod(uction)?|live|staging|uat|release([/-].*)?)$`)
@@ -70,7 +80,7 @@ func set(words string) map[string]bool {
 // Command checks a shell command line run in cwd.
 func Command(command, cwd string) Verdict {
 	if len(command) > maxCommand {
-		return Verdict{"ask", "it is too long to check in time"}
+		return Verdict{Decision: "ask", Reason: "it is too long to check in time"}
 	}
 	return withinTime(func() Verdict { return inspect(command, cwd, 0) })
 }
@@ -86,7 +96,7 @@ func withinTime(check func() Verdict) Verdict {
 	go func() {
 		defer func() {
 			if recover() != nil {
-				done <- Verdict{"ask", "the guard could not check it"}
+				done <- Verdict{Decision: "ask", Reason: "the guard could not check it"}
 			}
 		}()
 		done <- check()
@@ -97,7 +107,7 @@ func withinTime(check func() Verdict) Verdict {
 	case v := <-done:
 		return v
 	case <-timer.C:
-		return Verdict{"ask", "it takes too long to check"}
+		return Verdict{Decision: "ask", Reason: "it takes too long to check"}
 	}
 }
 
@@ -109,7 +119,7 @@ const maxCommand = 200_000
 // escapes, so paths are normalised to forward slashes before the shared checks run.
 func PowerShell(command, cwd string) Verdict {
 	if len(command) > maxCommand {
-		return Verdict{"ask", "it is too long to check in time"}
+		return Verdict{Decision: "ask", Reason: "it is too long to check in time"}
 	}
 	return withinTime(func() Verdict { return powerShell(command, cwd) })
 }
@@ -119,10 +129,10 @@ func powerShell(command, cwd string) Verdict {
 	command = psBlockComment.ReplaceAllString(command, " ") // <# ... #> would otherwise hide what follows it
 	command = strings.ReplaceAll(command, "`", "")          // ` escapes letters in names: i`ex, R`emove-Item
 	if psRunsText.MatchString(command) {
-		return Verdict{"ask", "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
+		return Verdict{Decision: "ask", Reason: "it runs PowerShell code held in text or another shell's command, which cannot be checked"}
 	}
 	if locationName.MatchString(command) {
-		return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+		return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 	}
 	return inspectAs(strings.ReplaceAll(command, `\`, "/"), cwd, 0, false)
 }
@@ -147,7 +157,7 @@ func inspect(command, cwd string, depth int) Verdict {
 // inspectAs checks command; asBash adds bash's own reading of it (PowerShell commands skip that).
 func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 	if depth > 4 {
-		return Verdict{"ask", "it nests shells too deeply to check"}
+		return Verdict{Decision: "ask", Reason: "it nests shells too deeply to check"}
 	}
 	text, docs := shell.SplitHeredocs(command)
 	inner, flat := shell.Substitutions(text)
@@ -156,10 +166,10 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 		verdicts = append(verdicts, inspectAs(in, cwd, depth+1, false) /* bash's reading of the whole command already covers $(...) */)
 	}
 	if forkBomb.MatchString(text) {
-		return Verdict{"deny", "it is a fork bomb"}
+		return Verdict{Decision: "deny", Reason: "it is a fork bomb"}
 	}
 	if downloadRun.MatchString(flat) && strings.Contains(text, "curl") || downloadRun.MatchString(flat) && strings.Contains(text, "wget") {
-		verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
+		verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "it runs a downloaded script without review"})
 	}
 	for _, doc := range docs {
 		words := map[string]bool{}
@@ -184,7 +194,7 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 			// runs these lines: anything dangerous in them is the user's call (fail closed).
 			// Checked line by line, not as bash: it is usually text, which need not be valid bash.
 			if v := inspectAs(doc.Body, cwd, depth+1, false); v.Decision != "" {
-				verdicts = append(verdicts, Verdict{"ask", "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
+				verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "a line after `<<` would be dangerous if the shell runs it: " + v.Reason})
 			}
 		}
 	}
@@ -195,22 +205,22 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 		// Case-insensitive file systems (macOS, Windows) run GIT or steelgate.EXE as git and
 		// steelgate, so names are compared in lower case.
 		c.Program = strings.TrimSuffix(strings.ToLower(c.Program), ".exe")
-		verdicts = append(verdicts, check(c, cwd, command, depth))
+		verdicts = append(verdicts, check(c, cwd, command, depth), selfChange(c))
 		// A quoted word spanning lines: if the shell reads its quotes differently from this parser
 		// (comments, $'...' escapes, odd heredoc forms), its lines run as commands. Fail closed.
 		for _, a := range seg.Argv {
 			if strings.Contains(a, "\n") {
 				if v := inspectAs(a, cwd, depth+1, false); v.Decision != "" {
-					verdicts = append(verdicts, Verdict{"ask", "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
+					verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "quoted text spans lines and one would be dangerous if the shell runs it: " + v.Reason})
 				}
 			}
 		}
 		if steelgate(c.Program) && len(c.Args) > 0 && (c.Args[0] == "catalog" || c.Args[0] == "run") && fedByXargs(seg.Argv) {
-			verdicts = append(verdicts, Verdict{"ask", "it runs a catalog command with arguments only known when it runs"})
+			verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "it runs a catalog command with arguments only known when it runs"})
 		}
 		if seg.Op == "|" {
 			if (previous == "curl" || previous == "wget") && (shell.Shells[c.Program] || interpreter[c.Program]) && len(nonFlags(c.Args)) == 0 {
-				verdicts = append(verdicts, Verdict{"ask", "it runs a downloaded script without review"})
+				verdicts = append(verdicts, Verdict{Decision: "ask", Reason: "it runs a downloaded script without review"})
 			}
 			if sqlClients[c.Program] {
 				verdicts = append(verdicts, checkSQL(strings.Join(before, " "), command), sqlShellEscape(strings.Join(before, " ")))
@@ -218,7 +228,7 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 			if c.Program == "curl" || c.Program == "wget" || c.Program == "nc" || c.Program == "ssh" {
 				for _, a := range before {
 					if isSecretFile(a) {
-						verdicts = append(verdicts, Verdict{"deny", "it sends a secrets file over the network"})
+						verdicts = append(verdicts, Verdict{Decision: "deny", Reason: "it sends a secrets file over the network"})
 					}
 				}
 			}
@@ -228,11 +238,25 @@ func inspectAs(command, cwd string, depth int, asBash bool) Verdict {
 	if asBash {
 		verdicts = append(verdicts, bashChecks(command, cwd, depth)...)
 	}
-	for _, wanted := range []string{"deny", "ask"} {
-		for _, v := range verdicts {
-			if v.Decision == wanted {
-				return v
-			}
+	return strictest(verdicts)
+}
+
+// strictest picks the answer for several checks: a deny, else an ask that holds in every mode, else
+// an ask that follows the mode, else nothing.
+func strictest(verdicts []Verdict) Verdict {
+	for _, v := range verdicts {
+		if v.Decision == "deny" {
+			return v
+		}
+	}
+	for _, v := range verdicts {
+		if v.Decision == "ask" && !v.FollowsMode {
+			return v
+		}
+	}
+	for _, v := range verdicts {
+		if v.Decision == "ask" {
+			return v
 		}
 	}
 	return Verdict{}
@@ -277,7 +301,7 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		if program == "ssh" {
 			for _, a := range args[:min(3, len(args))] {
 				if shell.Production(a) {
-					return Verdict{"ask", "it runs a command on a production server"}
+					return risk("it runs a command on a production server")
 				}
 			}
 		}
@@ -289,22 +313,22 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		return checkGit(args, cwd)
 	case "find":
 		if regexp.MustCompile(`-delete\b|-exec(dir)? +(/bin/)?rm\b`).MatchString(rest) && len(args) > 0 && systemDirs.MatchString(args[0]) {
-			return Verdict{"deny", "it deletes files from a system or home folder"}
+			return Verdict{Decision: "deny", Reason: "it deletes files from a system or home folder"}
 		}
 	}
 	if strings.HasPrefix(program, "mkfs") || (program == "dd" && regexp.MustCompile(`\bof=/dev/(r?disk|sd|nvme)`).MatchString(rest)) ||
 		(program == "diskutil" && regexp.MustCompile(`(?i)\b(erase|partition|zeroDisk|secureErase)`).MatchString(rest)) {
-		return Verdict{"deny", "it overwrites a disk"}
+		return Verdict{Decision: "deny", Reason: "it overwrites a disk"}
 	}
 	if (program == "chmod" || program == "chown") && regexp.MustCompile(`(^| )-\w*R`).MatchString(rest) {
 		for _, a := range args {
 			if systemDirs.MatchString(a) {
-				return Verdict{"deny", "it changes permissions on a system or home folder"}
+				return Verdict{Decision: "deny", Reason: "it changes permissions on a system or home folder"}
 			}
 		}
 	}
 	if agents[program] && bypass.MatchString(rest) {
-		return Verdict{"deny", "it starts an agent with permission checks turned off"}
+		return Verdict{Decision: "deny", Reason: "it starts an agent with permission checks turned off"}
 	}
 	switch program {
 	case "curl", "wget", "http", "scp", "rsync", "nc", "ftp":
@@ -319,24 +343,24 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	for _, a := range c.Assignments {
 		if tlsOff[a] {
-			return Verdict{"ask", "it turns off TLS certificate checks"}
+			return risk("it turns off TLS certificate checks")
 		}
 	}
 	if v := checkScripts(program, args, rest); v.Decision != "" {
 		return v
 	}
 	if envProd.MatchString(rest) && !builders[program] && !contains(args, "build") && !readVerbs.MatchString(rest) {
-		return Verdict{"ask", "it targets production"}
+		return risk("it targets production")
 	}
 	if c.RemoteEnv == "prod" {
-		return Verdict{"ask", "it runs with production settings"}
+		return risk("it runs with production settings")
 	}
 	if (program == "python" || program == "python3") && regexp.MustCompile(`manage\.py (flush|reset_db|sqlflush)\b`).MatchString(rest) ||
 		(program == "rails" || program == "rake") && regexp.MustCompile(`\bdb:(drop|reset|schema:load)`).MatchString(rest) {
-		return Verdict{"ask", "it erases database data"}
+		return risk("it erases database data")
 	}
 	if program == "php" && len(args) > 0 && args[0] == "artisan" && regexp.MustCompile(`(^| )(migrate:(fresh|reset|refresh|rollback)|db:wipe|migrate\b.*--force)`).MatchString(rest) {
-		return Verdict{"ask", "it erases or migrates a database"}
+		return risk("it erases or migrates a database")
 	}
 	name := program
 	if a, ok := aliases[program]; ok {
@@ -344,31 +368,31 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 	}
 	if cloud[name] != "" {
 		if !dryRun.MatchString(rest) && cloudChange(name, args) {
-			return Verdict{"ask", "it " + cloud[name]}
+			return risk("it " + cloud[name])
 		}
 		return Verdict{}
 	}
 	if program == "shutdown" || program == "reboot" || program == "halt" || (program == "crontab" && contains(args, "-r")) || (program == "kill" && len(args) > 0 && args[len(args)-1] == "-1") {
-		return Verdict{"ask", "it affects the whole computer"}
+		return risk("it affects the whole computer")
 	}
 	if program == "" { // only assignments: with `set -a` (or a later export) they reach the commands that follow
 		for _, a := range c.Assignments {
 			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME=") {
-				return Verdict{"ask", "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
+				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server, download source or program for the commands that follow"}
 			}
 		}
 	}
 	if program == "printf" || program == "read" || program == "mapfile" || program == "readarray" {
 		for _, a := range args { // printf -v NAME, read NAME: with `set -a` these reach the commands that follow
 			if locationName.MatchString(a) && forgeLocation(a+"=") {
-				return Verdict{"ask", "it sets one of Steelgate's location variables"}
+				return Verdict{Decision: "ask", Reason: "it sets one of Steelgate's location variables"}
 			}
 		}
 	}
 	if program == "export" || program == "declare" || program == "typeset" || program == "setx" || program == "local" || program == "readonly" {
 		for _, a := range args {
 			if forgeLocation(a) && !strings.HasPrefix(strings.ToUpper(a), "HOME") && !strings.HasPrefix(strings.ToUpper(a), "USERPROFILE") {
-				return Verdict{"ask", "it moves Steelgate's settings or skill server for the commands that follow"}
+				return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings or skill server for the commands that follow"}
 			}
 		}
 	}
@@ -376,7 +400,7 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 		(args[1] == "marketplace" && (args[2] == "remove" || args[2] == "rm"))) {
 		for _, a := range args[2:] {
 			if !strings.HasPrefix(a, "-") && (strings.HasPrefix(a, "steelgate") || strings.HasPrefix(a, "claudeforge")) {
-				return Verdict{"ask", "it switches Steelgate off (its guard and checks stop until it is installed again)"}
+				return Verdict{Decision: "ask", Reason: "it switches Steelgate off (its guard and checks stop until it is installed again)"}
 			}
 		}
 	}
@@ -390,7 +414,7 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			}
 			for _, a := range c.Assignments {
 				if forgeLocation(a) {
-					return Verdict{"ask", "it moves Steelgate's settings, skill server or download source for the command it runs"}
+					return Verdict{Decision: "ask", Reason: "it moves Steelgate's settings, skill server or download source for the command it runs"}
 				}
 			}
 			switch len(inner) {
@@ -399,20 +423,20 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			case 1:
 				// Windows runs one argument with cmd /C, which reads quotes, ^ and % its own way.
 				if goos == "windows" && strings.ContainsAny(inner[0], "'\"^%") {
-					return Verdict{"ask", "cmd reads this command's quotes and escapes differently from how it can be checked"}
+					return Verdict{Decision: "ask", Reason: "cmd reads this command's quotes and escapes differently from how it can be checked"}
 				}
 				return inspect(inner[0], cwd, depth+1)
 			default:
 				// Windows runs .cmd and .bat programs through cmd, which may split & | < > ^ % inside
 				// arguments.
 				if goos == "windows" && strings.ContainsAny(strings.Join(inner, " "), "&|<>^%\"") {
-					return Verdict{"ask", "cmd may read this command's arguments differently from how they can be checked"}
+					return Verdict{Decision: "ask", Reason: "cmd may read this command's arguments differently from how they can be checked"}
 				}
 				return inspect(shellJoin(inner), cwd, depth+1)
 			}
 		}
 		if reason := steelgateAsk(args, c.Assignments); reason != "" {
-			return Verdict{"ask", "it " + reason}
+			return Verdict{Decision: "ask", Reason: "it " + reason}
 		}
 		return Verdict{}
 	}
@@ -438,7 +462,7 @@ func check(c shell.Command, cwd, command string, depth int) Verdict {
 			if local := localOK[name]; local != nil && c.RemoteEnv == "" && local(start) && !remoteDatabase(strings.Join(c.Assignments, " ")+" "+rest) {
 				return Verdict{}
 			}
-			return Verdict{"ask", "it " + rule.reason}
+			return risk("it " + rule.reason)
 		}
 	}
 	return Verdict{}
@@ -479,7 +503,7 @@ func checkScripts(program string, args []string, rest string) Verdict {
 	if program == "make" || program == "just" || program == "task" {
 		for _, target := range names[1:] {
 			if deploys(target, false) {
-				return Verdict{"ask", "`" + target + "` looks like a deployment target"}
+				return risk("`" + target + "` looks like a deployment target")
 			}
 		}
 	}
@@ -488,10 +512,10 @@ func checkScripts(program string, args []string, rest string) Verdict {
 		return Verdict{}
 	}
 	if dbErase.MatchString(script) {
-		return Verdict{"ask", "`" + script + "` looks like it erases a database"}
+		return risk("`" + script + "` looks like it erases a database")
 	}
 	if deploys(script, false) || (shell.Production(script) && !regexp.MustCompile(`(?i)build|start|preview`).MatchString(script)) {
-		return Verdict{"ask", "`" + script + "` looks like a deployment or production script"}
+		return risk("`" + script + "` looks like a deployment or production script")
 	}
 	return Verdict{}
 }
@@ -526,7 +550,7 @@ func checkDeployScript(program, rest string) Verdict {
 	}
 	for _, name := range candidates {
 		if deploys(name, true) {
-			return Verdict{"ask", "it runs a deployment script"}
+			return risk("it runs a deployment script")
 		}
 	}
 	return Verdict{}
@@ -566,23 +590,23 @@ func checkRm(args []string) Verdict {
 	for _, t := range targets {
 		t = cleanTarget(t)
 		if wholeTop.MatchString(t) {
-			return Verdict{"deny", "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
+			return Verdict{Decision: "deny", Reason: "it deletes everything a wildcard matches at the top of the disk or your home (" + t + ")"}
 		}
 		if rootGlob.MatchString(t) { // ~/*.log, ~/build-*: maybe meant, but it reaches folders in your home
-			return Verdict{"ask", "it deletes everything a wildcard matches in your home folder (" + t + ")"}
+			return risk("it deletes everything a wildcard matches in your home folder (" + t + ")")
 		}
 		if systemDirs.MatchString(t) {
-			return Verdict{"deny", "it deletes a system or home folder (" + t + ")"}
+			return Verdict{Decision: "deny", Reason: "it deletes a system or home folder (" + t + ")"}
 		}
 		if m := homeFolder.FindStringSubmatch(t); m != nil {
 			if personal[m[2]] {
-				return Verdict{"deny", "it deletes a whole folder in your home (" + t + ")"}
+				return Verdict{Decision: "deny", Reason: "it deletes a whole folder in your home (" + t + ")"}
 			}
-			return Verdict{"ask", "it deletes a whole folder in your home (" + t + ")"}
+			return risk("it deletes a whole folder in your home (" + t + ")")
 		}
 		clean := strings.TrimRight(t, "/")
 		if clean == "." || clean == ".." || clean == "*" || clean == "./*" || clean == "../*" || clean == ".git" || strings.HasSuffix(clean, "/.git") {
-			return Verdict{"ask", "it deletes the whole project or its Git history (" + t + ")"}
+			return risk("it deletes the whole project or its Git history (" + t + ")")
 		}
 	}
 	return Verdict{}
@@ -605,7 +629,7 @@ func checkGit(args []string, cwd string) Verdict {
 	}
 	for _, c := range config {
 		if regexp.MustCompile(`(?i)sslverify=(false|0)`).MatchString(c) {
-			return Verdict{"ask", "it turns off TLS certificate checks"}
+			return risk("it turns off TLS certificate checks")
 		}
 	}
 	if len(args) == 0 {
@@ -630,7 +654,7 @@ func checkGit(args []string, cwd string) Verdict {
 			if strings.Contains(b, shell.Runtime) || strings.Contains(b, "$") {
 				here := currentBranch(cwd)
 				if here == "" {
-					return Verdict{"ask", "it pushes to a branch that is only known when it runs"}
+					return Verdict{Decision: "ask", Reason: "it pushes to a branch that is only known when it runs"}
 				}
 				branches[i] = here
 			}
@@ -650,49 +674,49 @@ func checkGit(args []string, cwd string) Verdict {
 		}
 		switch {
 		case target != "" && (forced || deletes):
-			return Verdict{"deny", "it rewrites or deletes the protected branch `" + target + "`"}
+			return Verdict{Decision: "deny", Reason: "it rewrites or deletes the protected branch `" + target + "`"}
 		case target != "":
-			return Verdict{"ask", "it pushes straight to the protected branch `" + target + "`"}
+			return risk("it pushes straight to the protected branch `" + target + "`")
 		case forced || deletes:
-			return Verdict{"ask", "it rewrites or deletes a remote branch"}
+			return risk("it rewrites or deletes a remote branch")
 		case contains(rest, "--no-verify"):
-			return Verdict{"ask", "it skips the repository's Git hooks"}
+			return risk("it skips the repository's Git hooks")
 		}
 	case "commit":
 		for _, a := range rest {
 			if a == "--no-verify" || regexp.MustCompile(`^-[a-z]*n[a-z]*$`).MatchString(a) {
-				return Verdict{"ask", "it skips the repository's Git hooks"}
+				return risk("it skips the repository's Git hooks")
 			}
 		}
 	case "reset":
 		if contains(rest, "--hard") {
-			return Verdict{"ask", "it throws away uncommitted work"}
+			return risk("it throws away uncommitted work")
 		}
 	case "checkout":
 		if len(rest) > 0 && rest[len(rest)-1] == "." {
-			return Verdict{"ask", "it throws away uncommitted work"}
+			return risk("it throws away uncommitted work")
 		}
 	case "restore":
 		if contains(rest, ".") && !contains(rest, "--staged") {
-			return Verdict{"ask", "it throws away uncommitted work"}
+			return risk("it throws away uncommitted work")
 		}
 	case "stash":
 		if len(rest) > 0 && (rest[0] == "drop" || rest[0] == "clear") {
-			return Verdict{"ask", "it throws away uncommitted work"}
+			return risk("it throws away uncommitted work")
 		}
 	case "branch":
 		if contains(rest, "-D") || (contains(rest, "--delete") && contains(rest, "--force")) {
-			return Verdict{"ask", "it deletes a branch that may not be merged"}
+			return risk("it deletes a branch that may not be merged")
 		}
 	case "clean":
 		if regexp.MustCompile(`(^| )-\w*f`).MatchString(line) && !regexp.MustCompile(`(^| )(-\w*n\w*|--dry-run)( |$)`).MatchString(line) {
-			return Verdict{"ask", "it deletes untracked files"}
+			return risk("it deletes untracked files")
 		}
 	case "filter-branch", "filter-repo":
-		return Verdict{"ask", "it rewrites Git history"}
+		return risk("it rewrites Git history")
 	case "reflog":
 		if len(rest) > 0 && rest[0] == "expire" {
-			return Verdict{"ask", "it rewrites Git history"}
+			return risk("it rewrites Git history")
 		}
 	}
 	return Verdict{}
@@ -723,16 +747,16 @@ func checkUpload(program string, args []string, rest string) Verdict {
 	if sends && remote {
 		for _, a := range args {
 			if isSecretFile(a) {
-				return Verdict{"deny", "it sends a secrets file over the network"}
+				return Verdict{Decision: "deny", Reason: "it sends a secrets file over the network"}
 			}
 		}
 	}
 	if secrets.Contains(rest) {
-		return Verdict{"ask", "it has a real credential on the command line"}
+		return Verdict{Decision: "ask", Reason: "it has a real credential on the command line"}
 	}
 	if program == "curl" && regexp.MustCompile(`(^| )(-\w*k\w*|--insecure)( |$)`).MatchString(rest) &&
 		!regexp.MustCompile(`https?://(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.(localhost|test))`).MatchString(rest) {
-		return Verdict{"ask", "it turns off TLS certificate checks"}
+		return risk("it turns off TLS certificate checks")
 	}
 	return Verdict{}
 }
@@ -756,15 +780,15 @@ func remoteDatabase(text string) bool {
 func checkSQL(sql, command string) Verdict {
 	sql = quotedValue.ReplaceAllString(sql, "$1 ''") // values are not statements
 	if destructive.MatchString(sql) {
-		return Verdict{"ask", "it destroys database objects or data"}
+		return risk("it destroys database objects or data")
 	}
 	for _, statement := range strings.Split(sql, ";") {
 		if unbounded.MatchString(statement) && !whereWord.MatchString(statement) {
-			return Verdict{"ask", "it changes every row of a table (no WHERE)"}
+			return risk("it changes every row of a table (no WHERE)")
 		}
 	}
 	if remoteDatabase(command) && mutating.MatchString(sql) {
-		return Verdict{"ask", "it changes data on a remote database"}
+		return risk("it changes data on a remote database")
 	}
 	return Verdict{}
 }
@@ -860,10 +884,51 @@ func Write(path, content string) Verdict {
 	path = strings.ReplaceAll(path, `\`, "/")
 	name := filepath.Base(path)
 	if regexp.MustCompile(`^\.env\.(prod|production|live)[\w.-]*$`).MatchString(name) || regexp.MustCompile(`(^|/)(id_(rsa|ed25519|ecdsa)|[\w.-]+\.(pem|p12|pfx|key))$`).MatchString(path) {
-		return Verdict{"ask", "`" + name + "` holds production settings or a private key"}
+		return risk("`" + name + "` holds production settings or a private key")
 	}
 	if !strings.HasPrefix(name, ".env") && secrets.Contains(content) {
-		return Verdict{"deny", "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
+		return Verdict{Decision: "deny", Reason: "the content has a real credential; keep it in an ignored .env file or a secret manager and read it from the environment"}
+	}
+	if steelgateFiles.MatchString(path) {
+		return selfVerdict(path)
+	}
+	return Verdict{}
+}
+
+// steelgateFiles are Steelgate's own folder and program, and the Claude Code files that switch it on
+// (settings files, installed plugins). Changing or deleting them turns the guard off, so the guard
+// always asks first, in every permission mode.
+var steelgateFiles = regexp.MustCompile(`(^|/)\.(steelgate|claudeforge)(/|$)|(^|/)bin/(steelgate|claudeforge)[^/]*$|(^|/)\.claude/(settings(\.local)?\.json|plugins)(/|$)`)
+
+func selfVerdict(target string) Verdict {
+	return Verdict{Decision: "ask", Reason: "it changes Steelgate itself or the Claude Code settings that switch it on (" + target + ")"}
+}
+
+// selfChange asks before a command deletes, moves or rewrites Steelgate's own files or the Claude
+// Code settings that switch it on (rm ~/.local/bin/steelgate, sed -i on ~/.claude/settings.json).
+func selfChange(c shell.Command) Verdict {
+	program := strings.TrimSuffix(strings.ToLower(filepath.Base(c.Program)), ".exe")
+	var targets []string
+	switch program {
+	case "rm", "rmdir", "unlink", "shred", "mv", "chmod", "chown", "chflags", "truncate", "tee", "ln", "rd", "del", "erase", "move",
+		"remove-item", "ri", "move-item", "mi", "rename-item", "ren", "rni", "set-content", "sc", "add-content", "ac", "clear-content", "clc", "out-file":
+		targets = nonFlags(c.Args)
+	case "cp", "copy", "copy-item", "cpi", "install", "rsync", "ditto":
+		if f := nonFlags(c.Args); len(f) > 0 {
+			targets = f[len(f)-1:] // the destination
+		}
+	case "sed", "gsed", "perl", "ruby":
+		for _, a := range c.Args {
+			if a == "--in-place" || strings.HasPrefix(a, "--in-place=") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")) {
+				targets = nonFlags(c.Args)
+				break
+			}
+		}
+	}
+	for _, t := range targets {
+		if steelgateFiles.MatchString(cleanTarget(strings.ReplaceAll(t, `\`, "/"))) {
+			return selfVerdict(t)
+		}
 	}
 	return Verdict{}
 }

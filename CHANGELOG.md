@@ -18,7 +18,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   - **auto and bypass:** Steelgate no longer asks; Claude Code's mode decides.
   - **accept edits:** it no longer asks about file edits (commands are still asked about).
   - **manual and plan:** it asks as before.
-  - **Always asks:** switching Steelgate itself off, or taking it from another source, still asks in every mode, so an agent cannot turn off its own guard without you.
+  - **Asks in every mode:**
+    - switching Steelgate off or swapping its source;
+    - changing its files or Claude Code's settings and plugins;
+    - commands the guard could not check;
+    - piping a download into a shell.
+
+    The guard marks which asks may follow the mode, so any other ask keeps asking: an agent cannot turn off its own guard, and an unreadable command does not run silently.
+- The guard asks before a command or a file edit changes Steelgate's own files or the Claude Code settings and plugins that switch it on: for example `rm ~/.local/bin/steelgate`, `sed -i` or a redirect into `~/.claude/settings.json`, or a Write to it.
 
 ### Fixed
 - The guided setup (`steelgate setup`) still showed the old CLAUDEFORGE logo in 0.3.0. It now draws the STEELGATE wordmark from the same place as every other screen, and a test keeps it that way.

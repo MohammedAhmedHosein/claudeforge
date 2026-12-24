@@ -104,9 +104,16 @@ Press **Shift+Tab** in Claude Code to switch modes. Steelgate follows the one yo
 | ✋ **Manual** (default) | Blocks the never-list, asks before risky commands and sensitive file edits |
 | 📝 **Accept edits** | Blocks the never-list, asks before risky commands; file edits go through |
 | 🗺️ **Plan** | Same as manual; plan mode stays in the Shift+Tab cycle |
-| 🤖 **Auto** · ⚡ **Bypass** | Blocks the never-list only. Claude Code's mode decides everything else, so nothing stops to ask |
+| 🤖 **Auto** · ⚡ **Bypass** | Blocks the never-list. Ordinary risk such as deploys and migrations is left to Claude Code's mode, so work doesn't stop to ask |
 
-The **never-list** stays in every mode: deleting your home folder or disk, force-pushing a protected branch, writing a real credential into code and similar. Turning Steelgate itself off always asks, so an agent cannot switch off its own guard.
+The **never-list** stays blocked in every mode: deleting your home folder or disk, force-pushing a protected branch, writing a real credential into code and similar.
+
+Some things **always ask**, whatever the mode:
+- turning Steelgate off, or changing its files or Claude Code's settings;
+- a command the guard could not check;
+- a download piped into a shell.
+
+So an agent cannot switch off its own guard, and nothing unreadable runs silently.
 
 ## ✨ What you get
 
@@ -360,7 +367,13 @@ Special cases:
 
 <details><summary><b>Why doesn't Steelgate stop to ask in auto mode?</b></summary>
 
-Because you chose auto mode: Claude Code's own reviewer decides there, and Steelgate follows the mode you pick with Shift+Tab ([table](#-follows-every-claude-code-mode)). The never-list is still blocked in every mode, and turning Steelgate off always asks. For work where you want a prompt before every deploy or migration, use manual mode.
+Because you chose auto mode. Claude Code's own reviewer decides there, and Steelgate follows the mode you pick with Shift+Tab ([table](#-follows-every-claude-code-mode)).
+
+Some things don't change with the mode:
+- the never-list is still blocked;
+- turning Steelgate off, changing its files or settings, and commands it could not check still ask.
+
+For work where you want a prompt before every deploy or migration, use manual mode.
 </details>
 
 <details><summary><b>Where is plan mode? Does every Claude Code feature still work?</b></summary>

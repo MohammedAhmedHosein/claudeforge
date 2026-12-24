@@ -21,6 +21,10 @@ func runGuard(ctx *hook.Context) (result *hook.Result, err error) {
 	}()
 	var v guard.Verdict
 	switch ctx.In.ToolName {
+	case "ExitPlanMode":
+		// Nothing to check. The plugin's hook names this tool so that Claude Code keeps classic plan
+		// mode: in Shift+Tab, and for /plan, which would otherwise open a sidebar instead.
+		return nil, nil
 	case "Bash":
 		v = guard.Command(ctx.In.Command(), ctx.In.Cwd)
 	case "PowerShell":

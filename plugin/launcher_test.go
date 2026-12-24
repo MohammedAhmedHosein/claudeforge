@@ -268,3 +268,12 @@ func TestLauncherBootstrapSkipsThePrerequisiteStep(t *testing.T) {
 		t.Fatalf("both bootstrap paths must skip installing prerequisites from a hook (found %d)", n)
 	}
 }
+
+// Claude Code keeps classic plan mode (Shift+Tab, and /plan without the sidebar) when a hook's matcher
+// names ExitPlanMode; users rely on plan mode, so the plugin's PreToolUse hook must keep naming it.
+func TestHooksKeepClassicPlanMode(t *testing.T) {
+	data, _ := os.ReadFile(filepath.Join("hooks", "hooks.json"))
+	if !strings.Contains(string(data), "ExitPlanMode") {
+		t.Fatal("hooks.json must name ExitPlanMode in a matcher, or plan mode disappears from Shift+Tab")
+	}
+}

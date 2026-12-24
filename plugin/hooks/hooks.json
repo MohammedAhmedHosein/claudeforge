@@ -7,7 +7,7 @@
       {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/steelgate\" hook user-prompt-submit", "timeout": 5}]}
     ],
     "PreToolUse": [
-      {"matcher": "Bash|PowerShell|Write|Edit|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/steelgate\" hook pre-tool-use", "timeout": 10}]}
+      {"matcher": "Bash|PowerShell|Write|Edit|NotebookEdit|ExitPlanMode", "hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/steelgate\" hook pre-tool-use", "timeout": 10}]}
     ],
     "PostToolUse": [
       {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/steelgate\" hook post-tool-use", "timeout": 20}]}

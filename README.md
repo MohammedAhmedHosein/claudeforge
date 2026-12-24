@@ -241,6 +241,12 @@ Every number comes from a real run; how to reproduce each one is in [docs/benchm
 
 ## ❓ FAQ
 
+<details><summary><b>Where is plan mode? Does every Claude Code feature still work?</b></summary>
+
+Yes. `steelgate` hands every argument to `claude` unchanged, so `steelgate --permission-mode plan`, `--resume`, `--continue`, `-p`, `--worktree`, `--agent` and the rest work as they do with `claude`. Plan mode stays in the Shift+Tab cycle: newer Claude Code versions can turn `/plan` into a sidebar and drop plan mode from Shift+Tab, and Steelgate's plugin keeps the classic behaviour (its hook names the `ExitPlanMode` tool, which tells Claude Code to keep plan mode). Restart open sessions after installing or updating.
+
+</details>
+
 <details>
 <summary><b>Do I have to use the <code>steelgate</code> command?</b></summary>
 

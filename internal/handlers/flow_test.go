@@ -285,3 +285,15 @@ func TestOnlineHintStaysQuietWhenTheCatalogMatches(t *testing.T) {
 		t.Fatalf("a local match must be suggested and the online hint left out: %s", out)
 	}
 }
+
+func TestExitPlanModePassesThroughEveryPreToolHook(t *testing.T) {
+	s := newSession(t)
+	out := s.hook("pre-tool-use", map[string]any{"tool_name": "ExitPlanMode", "tool_input": map[string]any{"plan": "1. rm -rf ~ is mentioned in a plan, not run"}})
+	if out != nil && strings.Contains(fmt.Sprint(out), "permissionDecision") {
+		t.Fatalf("approving a plan must never be blocked or asked about: %v", out)
+	}
+	out = s.hook("pre-tool-use", map[string]any{"tool_name": "ExitPlanMode", "agent_type": "steelgate:code-reviewer", "tool_input": map[string]any{"plan": "x"}})
+	if out != nil && strings.Contains(fmt.Sprint(out), "deny") {
+		t.Fatalf("reviewer agents may finish planning too: %v", out)
+	}
+}
